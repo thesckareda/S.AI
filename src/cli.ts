@@ -184,7 +184,8 @@ export async function main(argv: string[]): Promise<number> {
       out(`sandbox    ${sandbox}${sandbox === "none" ? "  (shell commands will always ask; start Docker and pull " + c.sandboxImage + " to sandbox them)" : ""}`);
       out(`event log  ${h.log.verify() === null ? "intact" : "TAMPERED"}\n\nmodels`);
       for (const [name, m] of Object.entries(c.models)) {
-        const ready = !m.apiKeyEnv || process.env[m.apiKeyEnv] ? "ready" : `set ${m.apiKeyEnv}`;
+        const login = m.apiKeyEnv === "ANTHROPIC_API_KEY" && !m.baseUrl ? "`ant auth login`, or " : "";
+        const ready = !m.apiKeyEnv || process.env[m.apiKeyEnv] ? "ready" : `${login}set ${m.apiKeyEnv}`;
         out(`  ${name === c.model ? "*" : " "} ${name.padEnd(14)} ${m.model.padEnd(30)} ${ready}`);
       }
       out("\nagents");

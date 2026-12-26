@@ -1,6 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { createServer } from "node:http";
+import type { AddressInfo } from "node:net";
 import { join } from "node:path";
 import { runAgent } from "../src/agent/loop.ts";
 import { bestOf, review } from "../src/agent/teams.ts";
@@ -172,6 +174,30 @@ test("Claude: thinking blocks are replayed untouched and tool results share one 
   assert.deepEqual(second.output_config, { effort: "high" });
   assert.equal(second.fallbacks, "default");
   assert.equal("temperature" in second || "tool_choice" in second, false);
+});
+
+test("a Claude-compatible endpoint never receives your Anthropic credentials", async () => {
+  const headers: Record<string, unknown>[] = [];
+  const server = createServer((req, res) => {
+    headers.push(req.headers);
+    res.writeHead(400, { "content-type": "application/json" }).end('{"type":"error","error":{"type":"invalid_request_error","message":"no"}}');
+  });
+  await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
+  const before = { key: process.env.ANTHROPIC_API_KEY, token: process.env.ANTHROPIC_AUTH_TOKEN };
+  process.env.ANTHROPIC_API_KEY = "sk-ant-mine";
+  process.env.ANTHROPIC_AUTH_TOKEN = "my-token";
+  try {
+    const model = anthropicModel("other", { provider: "anthropic", model: "m", baseUrl: `http://127.0.0.1:${(server.address() as AddressInfo).port}` });
+    await assert.rejects(model.complete([{ role: "user", content: "hi" }], []));
+    assert.equal(headers.length, 1);
+    assert.equal(JSON.stringify(headers).includes("sk-ant-mine") || JSON.stringify(headers).includes("my-token"), false);
+  } finally {
+    for (const [name, value] of [["ANTHROPIC_API_KEY", before.key], ["ANTHROPIC_AUTH_TOKEN", before.token]] as const) {
+      if (value === undefined) delete process.env[name];
+      else process.env[name] = value;
+    }
+    server.close();
+  }
 });
 
 test("the router falls back when a provider is down", async () => {

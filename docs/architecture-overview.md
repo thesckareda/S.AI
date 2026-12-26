@@ -1,10 +1,10 @@
 # S.AI — How the Harness Is Built (in Simple Words)
 
-**S.AI** is a design for an AI "operating layer". It lets an AI do real work for you — write code, handle email, plan an event, run reports — **without** letting it do dangerous things on its own.
+**S.AI** is an AI "operating layer". It lets an AI do real work for you — write code, handle email, plan an event, run reports — **without** letting it do dangerous things on its own.
 
 > Think of it as a **very careful assistant with a manager and a security guard**. The assistant (the AI model) suggests what to do. The manager and guard (normal, strict code) decide whether it is allowed.
 
-The full diagrams are in `sai-architecture.puml` (15 diagrams). This page explains the idea.
+The full diagrams are in `sai-architecture.puml` (15 diagrams). This page explains the idea. What is built today, and how to use it, is in the [README](../README.md).
 
 ---
 
@@ -130,10 +130,8 @@ It can **never** change its own safety rules, permissions, or approval requireme
 
 ## 11. Where it runs
 
-- **On your laptop:** one program, small database, same rules.
-- **In the cloud:** many servers, with each customer's work separated, and risky code in isolated mini-machines.
-
-Same design in both — only the scale changes.
+- **On your laptop (built):** one program (`sai`, TypeScript on Node 24), one SQLite file, same rules.
+- **In the cloud (design only):** many servers, with each customer's work separated, and risky code in isolated mini-machines.
 
 ---
 
@@ -143,15 +141,16 @@ Same design in both — only the scale changes.
 |---|---|
 | `sai-architecture.puml` | The UML source (15 diagrams) |
 | `sai-architecture-diagrams.pdf` | All diagrams, one per page |
-| `diagrams/svg`, `diagrams/png` | Each diagram as an image |
 | `architecture-overview.md` | This page |
 
 **Diagram list:** 01 context · 02 layers · 03 components · 04 effect plane · 05 data model · 06 task lifecycle · 07 permission decision · 08 stage→approve→commit · 09 injection defense · 10 proactive flow · 11 plugins · 12 memory · 13 multi-agent · 14 self-improvement · 15 deployment
 
-**To re-render:** `java -jar plantuml.jar -tsvg sai-architecture.puml` (needs Java and Graphviz). Keep the file name unchanged, because diagrams 02–15 load their shared style from diagram 01.
+**To re-render:** `java -jar plantuml.jar -tpdf sai-architecture.puml`, or `-tsvg` for separate images (needs Java; add `-Playout=smetana` if Graphviz is not installed). Keep the file name unchanged, because diagrams 02–15 load their shared style from diagram 01.
 
 ---
 
-## An honest note
+## What is built and what is still a design
 
-This is a **design**, not a finished product. The speed targets and the safety rules are plans that still need to be tested. The background research behind the ideas is in the earlier reports.
+Built: the rules engine, stage → approve → commit, the append-only record, models, agent adapters, teams, memory, skills, the dashboard, proposals and approved improvements.
+
+Still design only: the parts about many customers and servers, login vaults, connected accounts such as email and calendar, and automatic testing of self-improvements. The diagrams show the full design, so they include these.

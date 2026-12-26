@@ -28,19 +28,22 @@ export function toAnthropic(messages: Msg[], id: string): { system: string; mess
   return { system: system.join("\n\n"), messages: out };
 }
 
+function clientOptions(spec: ModelSpec, firstParty: boolean) {
+  const base = { maxRetries: 3, ...(spec.baseUrl ? { baseURL: spec.baseUrl } : {}) };
+  // Another host only ever gets the key named for it, never whatever the SDK finds.
+  if (!firstParty) return { ...base, apiKey: requireKey(spec) ?? "none", authToken: null };
+  // With the standard variable, leave it to the SDK: a key, a token or `ant auth login`.
+  if (!spec.apiKeyEnv || spec.apiKeyEnv === "ANTHROPIC_API_KEY") return base;
+  return { ...base, apiKey: requireKey(spec) };
+}
+
 export function anthropicModel(id: string, spec: ModelSpec, client?: any): Model {
   const firstParty = !spec.baseUrl || new URL(spec.baseUrl).hostname === "api.anthropic.com";
   return {
     id,
     spec,
     async complete(messages, tools: ToolSpec[], signal): Promise<ModelReply> {
-      const api: any =
-        client ??
-        new Anthropic({
-          apiKey: requireKey(spec),
-          maxRetries: 3,
-          ...(spec.baseUrl ? { baseURL: spec.baseUrl } : {}),
-        });
+      const api: any = client ?? new Anthropic(clientOptions(spec, firstParty));
       const converted = toAnthropic(messages, id);
       const params: any = {
         model: spec.model,
@@ -65,7 +68,8 @@ export function anthropicModel(id: string, spec: ModelSpec, client?: any): Model
         response = await messagesApi.stream(params, { signal }).finalMessage();
       } catch (err: any) {
         const status = err?.status;
-        throw new ModelError(`${id}: ${err.message}`, status === undefined || status === 429 || status >= 500);
+        const hint = firstParty && /authentication|apiKey/i.test(err.message) ? " (run `ant auth login`, or set ANTHROPIC_API_KEY)" : "";
+        throw new ModelError(`${id}: ${err.message}${hint}`, status === undefined || status === 429 || status >= 500);
       }
       const blocks: any[] = response.content ?? [];
       const toolCalls = blocks
