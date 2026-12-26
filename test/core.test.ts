@@ -203,6 +203,7 @@ test("another agent's tool calls are classified from their arguments", () => {
   assert.equal(c("Bash", { command: "sai grant add shell.run" }).flags?.selfModify, true);
   assert.equal(c("Glob", { pattern: "../../**/*" }).flags?.outsideWorkspace, true);
   assert.equal(c("mystery_tool", {}).effect, 5);
+  assert.equal(c("grep", { pattern: "/api/v1" }).flags?.outsideWorkspace, false, "a regex is not a path");
   assert.equal(classifyCommand("echo hi", true).effect, 3);
 });
 

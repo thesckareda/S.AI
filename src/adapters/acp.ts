@@ -38,6 +38,12 @@ export interface AcpOptions {
   env?: Record<string, string>;
   /** Give the agent the configured MCP servers. */
   shareMcp: boolean;
+  /**
+   * Name of the guard plugin inside the agent. It must report in before the task
+   * is sent, it sees every call under the same id as ACP, and a change it did
+   * not allow stops the agent.
+   */
+  guard?: string;
   /** Stop after initialize + session/new: proves the wiring without a model call. */
   handshakeOnly?: boolean;
 }
@@ -83,7 +89,8 @@ export async function runAcp(r: AdapterRun, o: AcpOptions): Promise<AdapterResul
     const asked = msg.params?.toolCall ?? {};
     const known = { ...calls.get(asked.toolCallId), ...asked };
     const { tool, args } = fromAcpToolCall(known);
-    const answer = await r.gate.decide({ tool, args, callId: known.toolCallId });
+    // The guard already decided this very call; don't ask the user twice.
+    const answer = o.guard && r.gate.allowed(known.toolCallId) ? { decision: "allow" } : await r.gate.decide({ tool, args, callId: known.toolCallId });
     send({ id: msg.id, result: chooseOption(msg.params?.options ?? [], answer.decision === "allow") });
   };
 
@@ -98,9 +105,18 @@ export async function runAcp(r: AdapterRun, o: AcpOptions): Promise<AdapterResul
     const merged = { ...calls.get(update.toolCallId), ...Object.fromEntries(Object.entries(update).filter(([, v]) => v != null)) };
     calls.set(update.toolCallId, merged);
     const mutating = !["read", "search", "think", "switch_mode"].includes(merged.kind);
-    if (merged.status === "completed" && mutating) {
-      finished.set(update.toolCallId, `${merged.kind ?? "other"}: ${clip(String(merged.title ?? canonical(merged.rawInput ?? {})), 120)}`);
+    if (merged.status !== "completed" || !mutating) return;
+    const what = `${merged.kind ?? "other"}: ${clip(String(merged.title ?? canonical(merged.rawInput ?? {})), 120)}`;
+    if (!o.guard) finished.set(update.toolCallId, what);
+    else if (!r.gate.allowed(update.toolCallId)) {
+      report(what);
+      stop(child);
     }
+  };
+
+  const report = (what: string) => {
+    ungated.push(what);
+    r.broker.o.log.append(r.broker.o.session, "agent.ungated", { actor: r.broker.o.actor, what });
   };
 
   // Some agents number calls differently over ACP than in their hooks, so match
@@ -109,9 +125,7 @@ export async function runAcp(r: AdapterRun, o: AcpOptions): Promise<AdapterResul
     const approved = r.gate.approvedChanges();
     let spare = approved.filter((id) => !finished.has(id)).length;
     for (const [id, what] of finished) {
-      if (r.gate.allowed(id) || spare-- > 0) continue;
-      ungated.push(what);
-      r.broker.o.log.append(r.broker.o.session, "agent.ungated", { actor: r.broker.o.actor, what });
+      if (!r.gate.allowed(id) && spare-- <= 0) report(what);
     }
     finished.clear();
   };
@@ -140,8 +154,13 @@ export async function runAcp(r: AdapterRun, o: AcpOptions): Promise<AdapterResul
     const init = await call("initialize", { protocolVersion: 1, clientCapabilities: { fs: { readTextFile: false, writeTextFile: false }, terminal: false } }, 90_000);
     if (init?.protocolVersion !== 1) throw new Error(`the agent speaks ACP v${init?.protocolVersion}, S.AI speaks v1`);
     const session = await call("session/new", { cwd: r.workspace, mcpServers: o.shareMcp ? mcpForAcp(r.config.mcpServers) : [] }, 90_000);
+    if (o.guard) {
+      for (let waited = 0; !r.gate.loaded(o.guard) && waited < 15_000; waited += 100) await new Promise((done) => setTimeout(done, 100));
+      if (!r.gate.loaded(o.guard)) throw new Error("S.AI's guard plugin did not load in the agent, so the task was not sent");
+    }
     if (o.handshakeOnly) return { ok: true, text: "", reason: "handshake ok", ungated, info: { init, session } };
     const done = await call("session/prompt", { sessionId: session.sessionId, prompt: [{ type: "text", text: r.task }] });
+    if (o.guard && ungated.length) return { ok: false, text, reason: "a tool ran without being checked", ungated };
     const ok = done?.stopReason === "end_turn";
     return { ok, text, reason: done?.stopReason ?? "unknown", ungated };
   } catch (err) {

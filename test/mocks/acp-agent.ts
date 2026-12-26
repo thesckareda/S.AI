@@ -10,6 +10,11 @@ const waiting = new Map<number, (r: any) => void>();
 let cwd = "";
 let n = 100;
 
+// Like the real OpenCode plugin: report in when S.AI loaded it.
+if (process.env.OPENCODE_CONFIG_CONTENT && !process.env.MOCK_NO_PLUGIN) {
+  await fetch(process.env.SAI_GATE_URL!, { method: "POST", headers: { authorization: `Bearer ${process.env.SAI_GATE_TOKEN}` }, body: '{"hello":"opencode"}' });
+}
+
 createInterface({ input: process.stdin }).on("line", async (line) => {
   const msg = JSON.parse(line);
   if (!msg.method) return waiting.get(msg.id)?.(msg.result);

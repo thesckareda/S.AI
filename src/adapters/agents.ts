@@ -35,6 +35,7 @@ function acpAdapter(o: {
   args: string[] | (() => string[]);
   level: (spec: AgentSpec) => { level: Level; why: string };
   env?: () => { env: Record<string, string>; cleanup?: () => void };
+  guard?: string;
 }): Adapter {
   return {
     id: o.id,
@@ -49,6 +50,7 @@ function acpAdapter(o: {
           // Configured args replace the defaults, so a wrapper or a newer CLI can be used.
           args: r.spec.args ?? (typeof o.args === "function" ? o.args() : o.args),
           env: extra?.env,
+          guard: o.guard,
           // MCP tools only go to agents whose calls we can all see.
           shareMcp: o.level(r.spec).level === "enforced",
         });
@@ -77,7 +79,8 @@ export const opencodeAdapter = acpAdapter({
   title: "OpenCode",
   command: "opencode",
   args: ["acp"],
-  level: () => ({ level: "cooperative", why: "asks before edits and commands; that its plugin hook blocks is not yet proven" }),
+  level: () => ({ level: "enforced", why: "plugin hook on every tool; the task is only sent once the plugin reports in" }),
+  guard: "opencode",
   env: () => ({
     env: {
       OPENCODE_CONFIG_CONTENT: JSON.stringify({

@@ -50,7 +50,8 @@ const KINDS: Record<string, Kind> = {
   webfetch: "fetch", web_fetch: "fetch", web_extract: "fetch", fetch: "fetch",
   websearch: "search", web_search: "search", google_web_search: "search",
   todowrite: "internal", todoread: "internal", todo: "internal", task: "internal", agent: "internal",
-  toolsearch: "internal", update_topic: "internal", exitplanmode: "internal",
+  toolsearch: "internal", update_topic: "internal", exitplanmode: "internal", skill: "internal", question: "internal",
+  plan_exit: "internal", invalid: "internal", codesearch: "search", lsp: "read",
 };
 
 const pick = (args: Record<string, unknown>, keys: string[]): string | undefined => {
@@ -84,7 +85,8 @@ export function classifyForeignTool(agent: string, tool: string, args: Record<st
   if (kind === "search") return base(E.PUBLIC_READ, `search ${clip(pick(args, ["query", "q"]) ?? "", 200)}`, { egress: true });
   if (kind === "read" || kind === "write") {
     const target = pick(args, ["file_path", "filePath", "path", "notebook_path", "dir_path", "directory", "absolute_path"]);
-    const pattern = pick(args, ["pattern", "glob", "include"]);
+    // A search tool's "pattern" is a regular expression, not a place to look.
+    const pattern = pick(args, key === "glob" ? ["pattern", "glob", "include"] : ["glob", "include"]);
     try {
       const info = inspectPath(workspace, target ?? ".", readRoots);
       // A glob like "../../**" reaches outside even when no path argument does.

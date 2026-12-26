@@ -26,6 +26,8 @@ export interface Gate {
   env: Record<string, string>;
   decide(req: GateRequest): Promise<GateAnswer>;
   allowed(callId: string): boolean;
+  /** Whether a guard plugin inside the agent has reported that it is running. */
+  loaded(name: string): boolean;
   /** Ids of approved calls that could change something. */
   approvedChanges(): string[];
   count: number;
@@ -45,6 +47,7 @@ export async function startGate(o: GateOptions): Promise<Gate> {
   const answers = new Map<string, Promise<GateAnswer>>();
   const allowed = new Set<string>();
   const changes = new Set<string>();
+  const loaded = new Set<string>();
   let asked = 0;
 
   const decide = (req: GateRequest): Promise<GateAnswer> => {
@@ -89,7 +92,11 @@ export async function startGate(o: GateOptions): Promise<Gate> {
     });
     req.on("end", async () => {
       try {
-        const parsed = JSON.parse(body) as GateRequest;
+        const parsed = JSON.parse(body) as GateRequest & { hello?: unknown };
+        if (typeof parsed.hello === "string") {
+          loaded.add(parsed.hello);
+          return reply(200, { ok: true });
+        }
         if (typeof parsed.tool !== "string" || !parsed.tool) throw new Error("no tool name");
         reply(200, await decide(parsed));
       } catch (err) {
@@ -107,6 +114,7 @@ export async function startGate(o: GateOptions): Promise<Gate> {
     env: { SAI_GATE_URL: url, SAI_GATE_TOKEN: token },
     decide,
     allowed: (callId) => allowed.has(callId),
+    loaded: (name) => loaded.has(name),
     approvedChanges: () => [...changes],
     get count() {
       return asked;

@@ -44,6 +44,22 @@ test("a cooperative agent that acts without asking is reported", async () => {
   await h.close();
 });
 
+test("OpenCode gets no task unless its guard plugin loaded, and is stopped if a change skips it", async () => {
+  const agent = (env: Record<string, string>) => ({ agents: { opencode: { command: mock("acp-agent"), args: [], env } } });
+  const bare = await harness([], { user: agent({ MOCK_NO_PLUGIN: "1" }) });
+  const refused = await runExternalAgent(bare.h, "opencode", "ok.txt");
+  assert.equal(refused.ok, false);
+  assert.match(refused.reason, /did not load/);
+  assert.equal(existsSync(join(bare.ws, "ok.txt")), false);
+  await bare.h.close();
+
+  const { h } = await harness([], { user: agent({}) });
+  const r = await runExternalAgent(h, "opencode", "sneaky.txt");
+  assert.equal(r.ok, false);
+  assert.equal(r.ungated.length, 1);
+  await h.close();
+});
+
 test("Claude Code: the real hook gates each call, and skipping it stops the run", async () => {
   const user = { agents: { claude: { command: mock("claude") } } };
   const { h, ws } = await harness([], { user });
@@ -148,5 +164,19 @@ test("every built-in adapter states a level and a reason", () => {
   for (const a of BUILTIN_ADAPTERS) {
     const { level, why } = a.level({});
     assert.ok(["enforced", "cooperative", "observe"].includes(level) && why.length > 10, a.id);
+  }
+});
+
+test("the OpenCode plugin blocks when the gate is gone", async () => {
+  const { SaiGate } = await import("../src/adapters/opencode-plugin.js");
+  assert.deepEqual(await SaiGate(), {}, "does nothing outside S.AI");
+  process.env.SAI_GATE_URL = "http://127.0.0.1:1/gate";
+  process.env.SAI_GATE_TOKEN = "t";
+  try {
+    const hooks = await SaiGate();
+    await assert.rejects(hooks["tool.execute.before"]!({ tool: "bash", callID: "c" }, { args: {} }), /gate unavailable/);
+  } finally {
+    delete process.env.SAI_GATE_URL;
+    delete process.env.SAI_GATE_TOKEN;
   }
 });
