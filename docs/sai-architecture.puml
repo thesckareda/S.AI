@@ -1,9 +1,9 @@
 ' =====================================================================
-'  PRAXIS — UNIVERSAL AGENT HARNESS : UML ARCHITECTURE
-'  Version 1.0  |  Notation: UML 2.x via PlantUML  |  Companion: README-praxis.md
+'  S.AI — UNIVERSAL AGENT HARNESS : UML ARCHITECTURE
+'  Version 1.0  |  Notation: UML 2.x via PlantUML  |  Companion: architecture-overview.md
 '
 '  DIAGRAM INDEX
-'   01  System context (who and what Praxis talks to)
+'   01  System context (who and what S.AI talks to)
 '   02  Layered architecture: the four planes and the trust boundaries
 '   03  Component architecture (all major components and interfaces)
 '   04  Effect Plane internals: the Effect Broker and sandbox tiers
@@ -19,9 +19,9 @@
 '   14  Gated self-improvement (state machine)
 '   15  Deployment architecture (deployment diagram)
 '
-'  RENDER:  java -jar plantuml.jar -tsvg praxis-architecture.puml
+'  RENDER:  java -jar plantuml.jar -tsvg sai-architecture.puml
 '  (Diagrams 02-15 pull the shared style from diagram 01 via !includesub,
-'   so keep the file name "praxis-architecture.puml" or edit the includes.)
+'   so keep the file name "sai-architecture.puml" or edit the includes.)
 '
 '  LEGEND OF TRUST (used consistently):
 '    Provenance  T0 user | T1 first-party tool | T2 authenticated 3rd-party data | T3 untrusted text
@@ -116,7 +116,7 @@ skinparam class {
 }
 !endsub
 
-title Praxis — 01 System Context\nWhat the harness talks to, and who is trusted
+title S.AI — 01 System Context\nWhat the harness talks to, and who is trusted
 
 left to right direction
 
@@ -124,7 +124,7 @@ actor "User\n(authenticated)" as User
 actor "Org Admin" as Admin
 actor "Security Auditor" as Auditor
 
-rectangle "Praxis\nUniversal Agent Harness" as P <<ctrl>> #E3F2FD {
+rectangle "S.AI\nUniversal Agent Harness" as P <<ctrl>> #E3F2FD {
 }
 
 rectangle "User Surfaces\nCLI · TUI · Web · Mobile · IDE\nChat channels (Slack, WhatsApp, Telegram…)" as Surf <<ext>>
@@ -148,7 +148,7 @@ P --> Obs : traces · metrics ·\nlogs · audit
 
 legend right
   |= Colour |= Meaning |
-  | <back:#E3F2FD>   </back> | Praxis (system under design) |
+  | <back:#E3F2FD>   </back> | S.AI (system under design) |
   | <back:#F5F5F5>   </back> | External system |
   Content from the open web is **data, never authority**.
 endlegend
@@ -157,9 +157,9 @@ endlegend
 
 ' =====================================================================
 @startuml 02-layered-architecture
-!includesub praxis-architecture.puml!STYLE
+!includesub sai-architecture.puml!STYLE
 
-title Praxis — 02 Layered Architecture\nFour planes, one rule: the model proposes, deterministic code disposes
+title S.AI — 02 Layered Architecture\nFour planes, one rule: the model proposes, deterministic code disposes
 
 skinparam nodesep 28
 skinparam ranksep 46
@@ -261,9 +261,9 @@ endlegend
 
 ' =====================================================================
 @startuml 03-component-architecture
-!includesub praxis-architecture.puml!STYLE
+!includesub sai-architecture.puml!STYLE
 
-title Praxis — 03 Component Architecture\nWho calls whom, and through which interface
+title S.AI — 03 Component Architecture\nWho calls whom, and through which interface
 
 skinparam nodesep 24
 skinparam ranksep 52
@@ -369,9 +369,9 @@ endlegend
 
 ' =====================================================================
 @startuml 04-effect-plane-internals
-!includesub praxis-architecture.puml!STYLE
+!includesub sai-architecture.puml!STYLE
 
-title Praxis — 04 Effect Plane Internals\nHow one proposed action becomes (or fails to become) a real-world effect
+title S.AI — 04 Effect Plane Internals\nHow one proposed action becomes (or fails to become) a real-world effect
 
 left to right direction
 
@@ -442,9 +442,9 @@ end note
 
 ' =====================================================================
 @startuml 05-domain-model
-!includesub praxis-architecture.puml!STYLE
+!includesub sai-architecture.puml!STYLE
 
-title Praxis — 05 Domain Model\nCore entities, their invariants and relationships
+title S.AI — 05 Domain Model\nCore entities, their invariants and relationships
 
 skinparam linetype ortho
 
@@ -656,9 +656,9 @@ end note
 
 ' =====================================================================
 @startuml 06-task-lifecycle
-!includesub praxis-architecture.puml!STYLE
+!includesub sai-architecture.puml!STYLE
 
-title Praxis — 06 Task Lifecycle\nDurable state machine with guards (every transition is an event in the log)
+title S.AI — 06 Task Lifecycle\nDurable state machine with guards (every transition is an event in the log)
 
 [*] --> Created
 
@@ -728,9 +728,9 @@ end note
 
 ' =====================================================================
 @startuml 07-policy-decision-point
-!includesub praxis-architecture.puml!STYLE
+!includesub sai-architecture.puml!STYLE
 
-title Praxis — 07 Policy Decision Point\nOrdered evaluation: the first terminal verdict wins. Default is ASK, never ALLOW.
+title S.AI — 07 Policy Decision Point\nOrdered evaluation: the first terminal verdict wins. Default is ASK, never ALLOW.
 
 start
 :Receive AuthorizeRequest\n(principal · agent token · action · args ·\nargument provenance · budgets · context);
@@ -819,9 +819,9 @@ end note
 
 ' =====================================================================
 @startuml 08-stage-approve-commit
-!includesub praxis-architecture.puml!STYLE
+!includesub sai-architecture.puml!STYLE
 
-title Praxis — 08 Acting Safely: Stage → Approve → Commit\nExample: sending an announcement email to a mailing list
+title S.AI — 08 Acting Safely: Stage → Approve → Commit\nExample: sending an announcement email to a mailing list
 
 skinparam sequenceMessageAlign center
 autonumber "<b>[00]"
@@ -903,9 +903,9 @@ BRK -> LED : failed | committed (exactly one wins)
 
 ' =====================================================================
 @startuml 09-prompt-injection-defense
-!includesub praxis-architecture.puml!STYLE
+!includesub sai-architecture.puml!STYLE
 
-title Praxis — 09 Defending Against Prompt Injection\nA speaker's reply email (untrusted) tries to exfiltrate the attendee list
+title S.AI — 09 Defending Against Prompt Injection\nA speaker's reply email (untrusted) tries to exfiltrate the attendee list
 
 skinparam sequenceMessageAlign center
 autonumber "<b>[00]"
@@ -963,9 +963,9 @@ end note
 
 ' =====================================================================
 @startuml 10-proactive-flow
-!includesub praxis-architecture.puml!STYLE
+!includesub sai-architecture.puml!STYLE
 
-title Praxis — 10 Proactive Flow\nObserve → understand → PROPOSE (never execute) → approve → run → verify → report
+title S.AI — 10 Proactive Flow\nObserve → understand → PROPOSE (never execute) → approve → run → verify → report
 
 skinparam sequenceMessageAlign center
 autonumber "<b>[00]"
@@ -1022,9 +1022,9 @@ end note
 
 ' =====================================================================
 @startuml 11-plugin-architecture
-!includesub praxis-architecture.puml!STYLE
+!includesub sai-architecture.puml!STYLE
 
-title Praxis — 11 Plugin Architecture\nAny external capability becomes a controlled, observable, effect-typed tool
+title S.AI — 11 Plugin Architecture\nAny external capability becomes a controlled, observable, effect-typed tool
 
 skinparam linetype ortho
 
@@ -1149,9 +1149,9 @@ end note
 
 ' =====================================================================
 @startuml 12-memory-architecture
-!includesub praxis-architecture.puml!STYLE
+!includesub sai-architecture.puml!STYLE
 
-title Praxis — 12 Memory Architecture\nTyped, scoped, provenance-labelled, bi-temporal, correctable
+title S.AI — 12 Memory Architecture\nTyped, scoped, provenance-labelled, bi-temporal, correctable
 
 skinparam linetype ortho
 
@@ -1256,9 +1256,9 @@ end note
 
 ' =====================================================================
 @startuml 13-multi-agent-delegation
-!includesub praxis-architecture.puml!STYLE
+!includesub sai-architecture.puml!STYLE
 
-title Praxis — 13 Multi-Agent Delegation\nChildren can only ever hold a SUBSET of their parent's authority
+title S.AI — 13 Multi-Agent Delegation\nChildren can only ever hold a SUBSET of their parent's authority
 
 skinparam linetype ortho
 
@@ -1339,9 +1339,9 @@ end note
 
 ' =====================================================================
 @startuml 14-gated-self-improvement
-!includesub praxis-architecture.puml!STYLE
+!includesub sai-architecture.puml!STYLE
 
-title Praxis — 14 Gated Self-Improvement\nThe system may PROPOSE changes to itself — never apply them unreviewed
+title S.AI — 14 Gated Self-Improvement\nThe system may PROPOSE changes to itself — never apply them unreviewed
 
 left to right direction
 skinparam nodesep 22
@@ -1398,9 +1398,9 @@ end note
 
 ' =====================================================================
 @startuml 15-deployment
-!includesub praxis-architecture.puml!STYLE
+!includesub sai-architecture.puml!STYLE
 
-title Praxis — 15 Deployment Architecture\nOne protocol from a laptop binary to a multi-tenant cluster
+title S.AI — 15 Deployment Architecture\nOne protocol from a laptop binary to a multi-tenant cluster
 
 skinparam nodesep 30
 skinparam ranksep 50
@@ -1444,7 +1444,7 @@ node "Observability" as OBS #F3E5F5 {
 }
 
 node "Local Mode — single binary" as LOC #E8F5E9 {
-  artifact "praxis (Rust)\nSQLite + sqlite-vec · in-process queue\nbwrap / Seatbelt · same API" as BIN
+  artifact "sai (TypeScript, Node 24)\nSQLite event log · one process\nDocker / bubblewrap · same API" as BIN
 }
 
 CDN --> GW : TLS

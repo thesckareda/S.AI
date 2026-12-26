@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>S.AI</title>
+<style>
+  :root { color-scheme: light dark; --line: #8884; --mute: #888; --bad: #c0392b; --ok: #1e8449; }
+  body { font: 14px/1.5 system-ui, sans-serif; margin: 0 auto; max-width: 960px; padding: 16px; }
+  h1 { font-size: 20px; margin: 0 0 16px; } h2 { font-size: 15px; margin: 24px 0 8px; }
+  .card { border: 1px solid var(--line); border-radius: 8px; padding: 12px; margin: 8px 0; }
+  pre { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 320px; overflow: auto; margin: 8px 0; font-size: 12.5px; }
+  input, textarea, button, select { font: inherit; padding: 6px 10px; border-radius: 6px; border: 1px solid var(--line); background: transparent; color: inherit; }
+  textarea { width: 100%; box-sizing: border-box; }
+  button { cursor: pointer; } .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+  .mute { color: var(--mute); } .bad { color: var(--bad); } .ok { color: var(--ok); }
+  table { border-collapse: collapse; width: 100%; font-size: 12.5px; } td { border-top: 1px solid var(--line); padding: 4px 6px; vertical-align: top; overflow-wrap: anywhere; }
+</style>
+</head>
+<body>
+<h1>S.AI</h1>
+<div id="status" class="mute">connecting</div>
+
+<h2>New task</h2>
+<textarea id="task" rows="3" placeholder="What should be done?"></textarea>
+<div class="row"><select id="who"></select><button id="start">Start</button></div>
+<div id="tasks"></div>
+
+<h2>Waiting for you</h2>
+<div id="approvals"></div>
+
+<h2>Record</h2>
+<table><tbody id="events"></tbody></table>
+
+<script>
+const token = new URLSearchParams(location.hash.slice(1)).get("token") || sessionStorage.getItem("sai");
+if (token) { sessionStorage.setItem("sai", token); history.replaceState(null, "", location.pathname); }
+const $ = (id) => document.getElementById(id);
+// Everything shown here can contain untrusted text, so it only ever goes in as text.
+const el = (tag, text, cls) => { const n = document.createElement(tag); if (text !== undefined) n.textContent = text; if (cls) n.className = cls; return n; };
+async function api(path, body) {
+  const res = await fetch(path, { method: body ? "POST" : "GET", headers: { authorization: "Bearer " + token, "content-type": "application/json" }, body: body && JSON.stringify(body) });
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.error || res.status);
+  return data;
+}
+let after = 0;
+const cards = new Map();
+function approvalCard(a) {
+  const card = el("div", undefined, "card");
+  card.append(el("strong", `E${a.effect} ${a.name}  (${a.actor})`), el("div", a.reason, "mute"), el("pre", a.preview));
+  const why = el("input"); why.placeholder = a.stepUp ? `type ${a.code} to approve` : "reason if rejecting";
+  const answer = (approve) => api("/api/approvals/" + a.id, { approve, payloadHash: a.payloadHash, correction: approve ? undefined : why.value, code: why.value }).catch((e) => alert(e.message)).then(tick);
+  const yes = el("button", "Approve"); yes.onclick = () => answer(true);
+  const no = el("button", "Reject"); no.onclick = () => answer(false);
+  const row = el("div", undefined, "row"); row.append(why, yes, no);
+  card.append(row);
+  return card;
+}
+async function tick() {
+  try {
+    const state = await api("/api/state?after=" + after);
+    $("status").textContent = `${state.workspace} · log ${state.logOk ? "intact" : "TAMPERED"}`;
+    $("status").className = state.logOk ? "mute" : "bad";
+    if (!$("who").options.length) for (const w of state.workers) $("who").add(new Option(w, w));
+    const ids = new Set(state.approvals.map((a) => a.id));
+    for (const [id, node] of cards) if (!ids.has(id)) { node.remove(); cards.delete(id); }
+    for (const a of state.approvals) if (!cards.has(a.id)) { const c = approvalCard(a); cards.set(a.id, c); $("approvals").append(c); }
+    $("tasks").replaceChildren(...state.tasks.map((t) => {
+      const card = el("div", undefined, "card");
+      card.append(el("strong", `${t.who}: ${t.task.slice(0, 120)}`), el("div", t.status, t.status === "done" ? "ok" : t.status === "failed" ? "bad" : "mute"));
+      if (t.text) card.append(el("pre", t.text));
+      return card;
+    }));
+    for (const e of state.events) {
+      after = e.seq;
+      const row = el("tr");
+      row.append(el("td", String(e.seq), "mute"), el("td", e.type), el("td", JSON.stringify(e.data).slice(0, 300)));
+      $("events").prepend(row);
+    }
+    while ($("events").rows.length > 300) $("events").deleteRow(-1);
+  } catch (e) { $("status").textContent = "not connected: " + e.message; $("status").className = "bad"; }
+}
+$("start").onclick = () => api("/api/tasks", { task: $("task").value, who: $("who").value }).then(() => { $("task").value = ""; tick(); }).catch((e) => alert(e.message));
+tick(); setInterval(tick, 1500);
+</script>
+</body>
+</html>

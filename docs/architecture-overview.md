@@ -1,10 +1,10 @@
-# Praxis — How the Harness Is Built (in Simple Words)
+# S.AI — How the Harness Is Built (in Simple Words)
 
-**Praxis** is a design for an AI "operating layer". It lets an AI do real work for you — write code, handle email, plan an event, run reports — **without** letting it do dangerous things on its own.
+**S.AI** is a design for an AI "operating layer". It lets an AI do real work for you — write code, handle email, plan an event, run reports — **without** letting it do dangerous things on its own.
 
 > Think of it as a **very careful assistant with a manager and a security guard**. The assistant (the AI model) suggests what to do. The manager and guard (normal, strict code) decide whether it is allowed.
 
-The full diagrams are in `praxis-architecture.puml` (15 diagrams). This page explains the idea.
+The full diagrams are in `sai-architecture.puml` (15 diagrams). This page explains the idea.
 
 ---
 
@@ -75,7 +75,7 @@ Grants are written as data, **expire**, and can be revoked. Only *you* can creat
 
 ## 6. Being proactive (without being annoying)
 
-Praxis can watch the accounts you connect (calendar, email, social) and **suggest** help. If you post "I'm hosting a session on AI Economics," it can offer:
+S.AI can watch the accounts you connect (calendar, email, social) and **suggest** help. If you post "I'm hosting a session on AI Economics," it can offer:
 
 > "Want me to prepare the session workflow?"
 
@@ -120,7 +120,7 @@ Sometimes one agent is enough; sometimes several work in parallel (research, wri
 
 ## 10. Learning without going off the rails
 
-Praxis can propose improvements to itself (a better skill, a smarter routing rule). But every change must:
+S.AI can propose improvements to itself (a better skill, a smarter routing rule). But every change must:
 
 **be tested on past cases → tested in a sandbox → run quietly alongside → be approved → roll out to a few users → be monitored, with instant rollback.**
 
@@ -141,14 +141,14 @@ Same design in both — only the scale changes.
 
 | File | What it is |
 |---|---|
-| `praxis-architecture.puml` | The UML source (15 diagrams) |
-| `praxis-architecture-diagrams.pdf` | All diagrams, one per page |
+| `sai-architecture.puml` | The UML source (15 diagrams) |
+| `sai-architecture-diagrams.pdf` | All diagrams, one per page |
 | `diagrams/svg`, `diagrams/png` | Each diagram as an image |
-| `README-praxis.md` | This page |
+| `architecture-overview.md` | This page |
 
 **Diagram list:** 01 context · 02 layers · 03 components · 04 effect plane · 05 data model · 06 task lifecycle · 07 permission decision · 08 stage→approve→commit · 09 injection defense · 10 proactive flow · 11 plugins · 12 memory · 13 multi-agent · 14 self-improvement · 15 deployment
 
-**To re-render:** `java -jar plantuml.jar -tsvg praxis-architecture.puml` (needs Java and Graphviz). Keep the file name unchanged, because diagrams 02–15 load their shared style from diagram 01.
+**To re-render:** `java -jar plantuml.jar -tsvg sai-architecture.puml` (needs Java and Graphviz). Keep the file name unchanged, because diagrams 02–15 load their shared style from diagram 01.
 
 ---
 

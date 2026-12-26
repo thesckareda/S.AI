@@ -1,0 +1,8 @@
+node_modules/
+.sai/
+*.db
+*.db-wal
+*.db-shm
+*.log
+.env
+.env.*
