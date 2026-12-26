@@ -41,11 +41,11 @@ flowchart LR
 Needs [Node](https://nodejs.org) 24.2 or newer.
 
 ```sh
-npm install -g github:thesckareda/S.AI
+npm install -g https://github.com/thesckareda/S.AI/releases/latest/download/sai-harness.tgz
 sai doctor        # what is installed, which models are ready, how safe each agent is
 ```
 
-Or from a clone:
+Or from a clone, to work on it:
 
 ```sh
 git clone https://github.com/thesckareda/S.AI.git && cd S.AI
@@ -167,7 +167,7 @@ A project file arrives with the repository, so it can **tighten** safety rules b
 }
 ```
 
-A plugin is a module that exports `register(api)` and can add tools, model providers, agent adapters and pre-tool checks. See [the examples](examples/).
+A plugin is one `.ts` or `.js` file that exports `register(api)` and can add tools, model providers, agent adapters and pre-tool checks. It needs no imports from S.AI. See [the examples](examples/).
 
 ## Limits
 

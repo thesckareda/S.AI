@@ -1,7 +1,7 @@
 // The examples are documentation, so they have to keep working.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { copyFileSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { runAgent } from "../src/agent/loop.ts";
 import { loadConfig } from "../src/core/config.ts";
@@ -20,8 +20,10 @@ test("every example config loads and names models that exist", () => {
   }
 });
 
-test("the example plugin adds a working tool", async () => {
-  const { h } = await harness([], { user: { plugins: [join(examples, "plugin", "word-count.ts")] } });
+test("the example plugin adds a working tool, even copied away from the repository", async () => {
+  const copy = join(temp().ws, "word-count.ts");
+  copyFileSync(join(examples, "plugin", "word-count.ts"), copy);
+  const { h } = await harness([], { user: { plugins: [copy] } });
   writeFileSync(join(h.workspace, "a.txt"), "one two three");
   h.router.set(fakeModel("fake", (m) => (m.at(-1)!.role === "tool" ? { text: m.at(-1)!.content } : { calls: [{ name: "word_count", args: { path: "a.txt" } }] })));
   const r = await runAgent({ harness: h, broker: h.broker("t"), task: "count" });

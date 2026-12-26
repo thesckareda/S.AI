@@ -1,11 +1,11 @@
 // A plugin adds tools, model providers, agent adapters or pre-tool checks.
-// List it in your config:  { "plugins": ["./path/to/word-count.ts"] }
+// Copy it anywhere and list it in your config:  { "plugins": ["./word-count.ts"] }
+// The type import is erased when it runs, so it needs nothing from this repository.
 import { readFileSync } from "node:fs";
 import type { PluginApi } from "../../src/agent/harness.ts";
-import { inspectPath } from "../../src/core/paths.ts";
-import { E, T } from "../../src/core/types.ts";
 
 export function register(api: PluginApi): void {
+  const { E, T, inspectPath } = api;
   api.tool({
     name: "word_count",
     description: "Count the words in a text file.",

@@ -10,7 +10,7 @@ import { EventLog, openDb, type Db } from "../core/db.ts";
 import "../core/exe.ts";
 import { Grants } from "../core/grants.ts";
 import { inspectPath } from "../core/paths.ts";
-import { E, type Action, type Approver, type Capability, type Effect } from "../core/types.ts";
+import { E, T, type Action, type Approver, type Capability, type Effect } from "../core/types.ts";
 import { clip, matches, newId, saiHome, scrubbedEnv } from "../core/util.ts";
 import { formatMemories, Memory, projectScope } from "../memory/memory.ts";
 import { Router } from "../models/router.ts";
@@ -25,6 +25,10 @@ import { webExtractTool, webTool } from "../tools/web.ts";
 import type { Adapter } from "../adapters/types.ts";
 
 export interface PluginApi {
+  /** Handed over so a plugin needs no runtime imports and works from any folder. */
+  E: typeof E;
+  T: typeof T;
+  inspectPath: typeof inspectPath;
   tool(tool: Tool): void;
   provider(name: string, factory: ProviderFactory): void;
   adapter(adapter: Adapter): void;
@@ -119,6 +123,9 @@ export class Harness {
   static async create(o: HarnessOptions): Promise<Harness> {
     const h = new Harness(o);
     const api: PluginApi = {
+      E,
+      T,
+      inspectPath,
       tool: (t) => void h.tools.set(t.name, t),
       provider: (n, f) => void h.router.providers.set(n, f),
       adapter: (a) => void h.adapters.set(a.id, a),

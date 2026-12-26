@@ -1,0 +1,35 @@
+name: Release
+
+# Tagging a version builds the installable package and attaches it to a release.
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run check
+      - name: Build the package and check it installs
+        run: |
+          test "v$(node -p "require('./package.json').version")" = "$GITHUB_REF_NAME"
+          npm pack
+          mv sai-harness-*.tgz sai-harness.tgz
+          npm install -g --prefix "$RUNNER_TEMP/try" ./sai-harness.tgz
+          "$RUNNER_TEMP/try/bin/sai" --version
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          awk -v version="${GITHUB_REF_NAME#v}" '$0 == "## " version { on = 1; next } /^## / { on = 0 } on' CHANGELOG.md > notes.md
+          gh release create "$GITHUB_REF_NAME" sai-harness.tgz --title "S.AI $GITHUB_REF_NAME" --notes-file notes.md
