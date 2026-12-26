@@ -38,8 +38,8 @@ Claude notes: requests go out with Anthropic's server-side fallback switched on 
 
 | Agent | Level | How it is held | Checked against the real program |
 |---|---|---|---|
-| Claude Code | enforced | `PreToolUse` hook, set to block if it fails | yes, 2.1.358, including "S.AI unreachable" and `bypassPermissions` |
-| OpenCode | enforced | plugin hook; the task is sent only after the plugin reports in | yes, 1.19.5, including MCP tools |
+| Claude Code | enforced | `PreToolUse` hook, set to block if it fails; your settings only | yes, 2.1.358, including "S.AI unreachable", `bypassPermissions` and a hostile project folder |
+| OpenCode | enforced | plugin hook; the task is sent only after the plugin reports in; your settings only | yes, 1.19.5, including MCP tools and a hostile project folder |
 | Hermes | enforced after `sai adapters install hermes`, else cooperative | `pre_tool_call` shell hook with `fail_closed` | tool dispatch and hook yes (0.23.6); a whole chat session no |
 | Gemini CLI | cooperative | `BeforeTool` hook plus ACP prompts; Gemini runs the tool if a hook can't start | no (needs a Gemini key) |
 | Codex | observe | started in Codex's read-only sandbox | no |
@@ -72,6 +72,9 @@ On top of that:
 
 - S.AI's and other agents' settings can't be changed by an agent. Ever.
 - If an action's details came from a web page, email or tool output, it asks, even if a rule would have allowed it.
+- After private files have been read, a web address that you didn't name, and that came from something read, asks first. With another agent, whose reading S.AI can't see, that means any address you didn't name.
+- Programs are looked up on your `PATH`, never in the project folder, so a repository can't slip in its own `docker` or `claude`.
+- Claude Code and OpenCode are started without the project's own settings, so a repository can't switch the checks off or run code at start-up. Claude Code still gets the project notes (`AGENTS.md`, `CLAUDE.md`).
 - Approval is tied to the exact content. If anything changes, it is asked again.
 - With no terminal to ask on, the answer is no.
 
@@ -125,6 +128,9 @@ A plugin is a module listed under `plugins`, exporting `default (api) => {…}`,
 
 - Tracking where information came from is a text match. Rewritten or encoded text can slip past it, so treat it as an extra net, not a wall.
 - Claude Code's hook does not cover files you `@`-mention, or commands a skill injects.
+- Gemini, Codex, OpenClaw and other ACP agents may still load settings from the project folder. Only run them on projects you trust.
+- For another agent's web fetch, S.AI checks the address as written, not where the name resolves to.
+- In `sai acp`, destructive actions are refused, because an editor's dialog can't ask you to type the code.
 - Inside the sandbox `.git` is read-only, so commit outside it.
 - An agent's own shell commands can see the token S.AI's hooks use. It can only ask for decisions, never approve.
 - In MCP mode there is no way to ask you, so anything that would need approval is refused.

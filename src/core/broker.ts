@@ -32,6 +32,8 @@ export interface BrokerOptions {
   state?: SessionState;
   preHooks?: PreHook[];
   approvalTtlMs?: number;
+  /** Set for another agent: what it reads can't be seen, so any new host is suspect. */
+  blind?: boolean;
 }
 
 export const freshState = (): SessionState => ({ actions: 0, spentUsd: 0, readPrivate: false, readSecret: false });
@@ -63,6 +65,7 @@ export class Broker {
       state: this.state,
       grants: this.o.grants.active(),
       hostFromUser: action.flags?.host ? this.taint.userMentioned(action.flags.host) : false,
+      hostFromReading: action.flags?.host ? this.o.blind === true || this.taint.hostFromReading(action.flags.host) : false,
     });
   }
 

@@ -121,11 +121,14 @@ test("the gate needs its token and answers each call once", async () => {
   const bad = await fetch(gate.url, { method: "POST", headers: { authorization: "Bearer no" }, body: "{}" });
   assert.equal(bad.status, 403);
   const req = { tool: "Bash", args: { command: "make" }, callId: "c1" };
-  const [a, b] = await Promise.all([gate.decide(req), gate.decide(req)]);
+  // The hook and the permission request for one call: the user is asked once.
+  const [a, b] = await Promise.all([gate.decide(req, "hook"), gate.decide(req, "acp")]);
   assert.deepEqual([a.decision, b.decision, approver.asked.length], ["allow", "allow", 1]);
-  // The same id with different arguments is a different call.
-  await gate.decide({ ...req, args: { command: "make install" } });
-  assert.equal(approver.asked.length, 2);
+  // Running it again needs approval again, even under the same id.
+  await gate.decide(req);
+  await gate.decide(req);
+  assert.equal(approver.asked.length, 3);
+  assert.deepEqual([gate.consume("c1"), gate.consume("c1"), gate.consume("c1"), gate.consume("c1")], [true, true, true, false]);
 
   // Through the bridge, as an agent's hook would.
   const out = await new Promise<string>((resolve) => {

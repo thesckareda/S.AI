@@ -20,7 +20,8 @@ export function formatAnswer(dialect: string, allow: boolean, reason: string): s
 }
 
 async function main(): Promise<void> {
-  const url = process.env.SAI_GATE_URL;
+  // Given on the command line, the address can't be blanked through the environment.
+  const url = process.argv[3] || process.env.SAI_GATE_URL;
   const token = process.env.SAI_GATE_TOKEN;
   if (!url && !token) return;
   const dialect = process.argv[2] ?? "generic";

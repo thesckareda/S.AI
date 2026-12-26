@@ -7,6 +7,7 @@ import { pathToFileURL } from "node:url";
 import { Broker, freshState, type PreHook } from "../core/broker.ts";
 import type { HookSpec, Loaded } from "../core/config.ts";
 import { EventLog, openDb, type Db } from "../core/db.ts";
+import "../core/exe.ts";
 import { Grants } from "../core/grants.ts";
 import { inspectPath } from "../core/paths.ts";
 import { E, type Action, type Approver, type Capability, type Effect } from "../core/types.ts";
@@ -134,7 +135,7 @@ export class Harness {
       }
     }
     if (Object.keys(h.config.mcpServers).length) {
-      h.mcp = await connectMcp(h.config.mcpServers);
+      h.mcp = await connectMcp(h.config.mcpServers, h.workspace);
       for (const t of h.mcp.tools) h.tools.set(t.name, t);
       h.warnings.push(...h.mcp.errors);
     }
@@ -150,7 +151,7 @@ export class Harness {
     };
   }
 
-  broker(actor: string, opts: { session?: string; capability?: Capability; approver?: Approver } = {}): Broker {
+  broker(actor: string, opts: { session?: string; capability?: Capability; approver?: Approver; blind?: boolean } = {}): Broker {
     return new Broker({
       log: this.log,
       grants: this.grants,
@@ -161,6 +162,7 @@ export class Harness {
       actor,
       state: freshState(),
       preHooks: this.preHooks,
+      blind: opts.blind,
     });
   }
 

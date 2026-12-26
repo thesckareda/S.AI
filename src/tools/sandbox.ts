@@ -1,15 +1,14 @@
 // Where shell commands run. Docker or bubblewrap confine them; "none" does not,
 // and then every command needs approval.
 import { execFileSync, spawn } from "node:child_process";
-import { existsSync, readdirSync, rmSync } from "node:fs";
+import { rmSync } from "node:fs";
 import { join } from "node:path";
 import type { Config } from "../core/config.ts";
+import { findProgram, system32 } from "../core/exe.ts";
+import { survey } from "../core/paths.ts";
 import { newId, scrubbedEnv } from "../core/util.ts";
 
 export type SandboxKind = "docker" | "bwrap" | "wsl-bwrap" | "none";
-
-const CONTROL = [".git", ".sai", ".claude", ".codex", ".gemini", ".opencode", ".hermes", ".openclaw", ".vscode", ".husky", "opencode.json", "opencode.jsonc", ".mcp.json"];
-const SECRET = /^(\.env(\..+)?|\.npmrc|\.netrc|credentials(\..+)?|auth\.json|.*\.(pem|key))$/i;
 
 function probe(cmd: string, args: string[]): boolean {
   try {
@@ -22,16 +21,16 @@ function probe(cmd: string, args: string[]): boolean {
 
 const detected = new Map<string, SandboxKind>();
 
-export function detectSandbox(config: Pick<Config, "sandbox" | "sandboxImage">): SandboxKind {
+export function detectSandbox(config: Pick<Config, "sandbox" | "sandboxImage">, workspace?: string): SandboxKind {
   const key = `${config.sandbox}|${config.sandboxImage}`;
   const cached = detected.get(key);
   if (cached) return cached;
   // The image must already be there: pulling one is a download the user didn't ask for.
-  const docker = () => probe("docker", ["image", "inspect", config.sandboxImage]);
+  const docker = () => probe(findProgram("docker", workspace), ["image", "inspect", config.sandboxImage]);
   const bwrap = (): SandboxKind | null => {
     const args = ["--unshare-all", "--ro-bind", "/usr", "/usr", "--symlink", "usr/bin", "/bin", "--symlink", "usr/lib", "/lib", "--symlink", "usr/lib64", "/lib64", "/bin/true"];
-    if (process.platform === "linux") return probe("bwrap", args) ? "bwrap" : null;
-    if (process.platform === "win32") return probe("wsl.exe", ["-e", "bwrap", ...args]) ? "wsl-bwrap" : null;
+    if (process.platform === "linux") return probe(findProgram("bwrap", workspace), args) ? "bwrap" : null;
+    if (process.platform === "win32") return probe(system32("wsl.exe"), ["-e", "bwrap", ...args]) ? "wsl-bwrap" : null;
     return null;
   };
   let kind: SandboxKind | null = null;
@@ -49,7 +48,7 @@ const wslPath = (p: string): string => p.replace(/^([A-Za-z]):/, (_, d) => `/mnt
 
 function killTree(pid: number): void {
   try {
-    if (process.platform === "win32") execFileSync("taskkill", ["/T", "/F", "/PID", String(pid)], { stdio: "ignore" });
+    if (process.platform === "win32") execFileSync(system32("taskkill.exe"), ["/T", "/F", "/PID", String(pid)], { stdio: "ignore" });
     else process.kill(-pid, "SIGKILL");
   } catch {}
 }
@@ -66,17 +65,17 @@ export async function runShell(
   kind: SandboxKind,
   opts: { image: string; timeoutMs: number; signal?: AbortSignal },
 ): Promise<ShellResult> {
-  const present = () => new Set(CONTROL.filter((n) => existsSync(join(workspace, n))));
-  const before = kind === "none" ? new Set<string>() : present();
-  const roots = readdirSync(workspace, { withFileTypes: true });
-  const hidden = roots.filter((e) => e.isFile() && SECRET.test(e.name)).map((e) => e.name);
+  const found = kind === "none" ? { control: [], secret: [], truncated: false } : survey(workspace);
+  if (found.truncated) throw new Error("this folder is too big to check for credentials, so it can't be sandboxed safely");
+  const before = new Set(found.control);
+  const hidden = found.secret;
   const name = newId("sai");
   let cmd: string;
   let args: string[] = [];
   let shell = false;
 
   if (kind === "docker") {
-    cmd = "docker";
+    cmd = findProgram("docker", workspace);
     args = ["run", "--rm", "--name", name, "--network", "none", "--memory", "1g", "--cpus", "2", "--pids-limit", "256",
       "--cap-drop", "ALL", "--security-opt", "no-new-privileges", "-v", `${workspace}:/work`, "-w", "/work"];
     for (const n of before) args.push("-v", `${join(workspace, n)}:/work/${n}:ro`);
@@ -90,7 +89,7 @@ export async function runShell(
     for (const n of before) flags.push("--ro-bind", `${ws}/${n}`, `/work/${n}`);
     for (const n of hidden) flags.push("--ro-bind", "/dev/null", `/work/${n}`);
     flags.push("--chdir", "/work", "/bin/sh", "-c", command);
-    cmd = kind === "bwrap" ? "bwrap" : "wsl.exe";
+    cmd = kind === "bwrap" ? findProgram("bwrap", workspace) : system32("wsl.exe");
     args = kind === "bwrap" ? flags : ["-e", "bwrap", ...flags];
   } else {
     cmd = command;
@@ -107,7 +106,7 @@ export async function runShell(
     child.stdout.on("data", take);
     child.stderr.on("data", take);
     const stop = () => {
-      if (kind === "docker") probe("docker", ["kill", name]);
+      if (kind === "docker") probe(findProgram("docker", workspace), ["kill", name]);
       if (child.pid) killTree(child.pid);
     };
     const timer = setTimeout(() => {
@@ -125,7 +124,7 @@ export async function runShell(
 
   if (kind !== "none") {
     // A sandboxed command must not leave behind settings that run on the host later.
-    for (const n of present()) {
+    for (const n of survey(workspace).control) {
       if (before.has(n)) continue;
       rmSync(join(workspace, n), { recursive: true, force: true });
       result.output += `\n[S.AI removed ${n}: sandboxed commands may not create agent or git settings]`;

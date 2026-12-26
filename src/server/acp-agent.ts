@@ -28,6 +28,10 @@ export function serveAcp(
   const approverFor = (sessionId: string): Approver => ({
     ask: (req, signal) =>
       new Promise((resolve) => {
+        // An editor's dialog can't collect the typed code, and a gateway may click for you.
+        if (req.decision.stepUp) {
+          return resolve({ approve: false, payloadHash: req.payloadHash, correction: "destructive actions need `sai run` or the dashboard, where you type a code", by: "system" });
+        }
         const id = newId("perm");
         const done = (result: any) => {
           pending.delete(id);

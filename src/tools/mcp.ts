@@ -1,5 +1,6 @@
 // MCP servers become ordinary gated tools. What a server says about its own tools
 // is not trusted: a tool is E5 unless your config says otherwise.
+import { findProgram } from "../core/exe.ts";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
@@ -19,7 +20,7 @@ export function mcpToolName(server: string, tool: string): string {
   return name.length <= 64 ? name : `${name.slice(0, 55)}_${sha256(name).slice(0, 8)}`;
 }
 
-export async function connectMcp(servers: Record<string, McpServerSpec>): Promise<McpConnection> {
+export async function connectMcp(servers: Record<string, McpServerSpec>, workspace?: string): Promise<McpConnection> {
   const clients: Client[] = [];
   const tools: Tool[] = [];
   const errors: string[] = [];
@@ -31,7 +32,7 @@ export async function connectMcp(servers: Record<string, McpServerSpec>): Promis
         transport = new StreamableHTTPClientTransport(new URL(spec.url), { requestInit: { headers: spec.headers ?? {} } });
       } else if (spec.command) {
         const env = Object.fromEntries(Object.entries({ ...scrubbedEnv(), ...spec.env }).filter(([, v]) => v !== undefined)) as Record<string, string>;
-        transport = new StdioClientTransport({ command: spec.command, args: spec.args ?? [], env, stderr: "ignore" });
+        transport = new StdioClientTransport({ command: findProgram(spec.command, workspace), args: spec.args ?? [], env, stderr: "ignore" });
       } else throw new Error("needs a command or a url");
       await client.connect(transport);
       clients.push(client);

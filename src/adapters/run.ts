@@ -1,5 +1,7 @@
 // Runs one task on another agent, inside the limits its level allows.
 import type { Harness } from "../agent/harness.ts";
+import type { Handoff } from "../agent/loop.ts";
+import type { SessionState } from "../core/policy.ts";
 import { attenuate } from "../core/capability.ts";
 import type { AgentSpec } from "../core/config.ts";
 import { E, T, type Capability } from "../core/types.ts";
@@ -17,12 +19,18 @@ export function resolveAdapter(harness: Harness, name: string): { adapter: Adapt
   return { adapter, spec };
 }
 
+export type Read = Pick<SessionState, "readPrivate" | "readSecret">;
+
 export interface AgentRunOptions {
   signal?: AbortSignal;
   onText?: (text: string) => void;
   capability?: Capability;
   /** Lift the ceiling of a cooperative agent to that of an enforced one. */
   trustAgent?: boolean;
+  /** Set when `task` was built by code: what the user really typed, and the rest. */
+  handoff?: Handoff;
+  /** What earlier members of the team had already read. */
+  read?: Read;
 }
 
 export async function runExternalAgent(
@@ -30,14 +38,17 @@ export async function runExternalAgent(
   name: string,
   task: string,
   opts: AgentRunOptions = {},
-): Promise<AdapterResult & { session: string; level: Level }> {
+): Promise<AdapterResult & { session: string; level: Level; read?: Read }> {
   const { adapter, spec } = resolveAdapter(harness, name);
   const { level, why } = adapter.level(spec);
   const ceiling = level === "cooperative" && opts.trustAgent ? E.DESTRUCTIVE : CEILING[level];
   const capability = attenuate(opts.capability ?? harness.capability(), { maxEffect: ceiling });
   const session = newId("ses");
-  const broker = harness.broker(name, { session, capability });
-  broker.taint.addUser(task);
+  const broker = harness.broker(name, { session, capability, blind: true });
+  broker.taint.addUser(opts.handoff?.userTask ?? task);
+  for (const text of opts.handoff?.data ?? []) broker.taint.addUntrusted(text);
+  broker.state.readPrivate ||= opts.read?.readPrivate === true;
+  broker.state.readSecret ||= opts.read?.readSecret === true;
   harness.log.append(session, "agent.started", { actor: name, task, level, why, ceiling: capability.maxEffect });
   // Read-only agents can't honour a ceiling below "read", so don't start one.
   if (capability.maxEffect < E.PRIVATE_READ && level !== "enforced") {
@@ -47,6 +58,7 @@ export async function runExternalAgent(
   try {
     const result = await adapter.run({
       task,
+      notes: harness.projectNotes(),
       workspace: harness.workspace,
       config: harness.config,
       spec,
@@ -64,7 +76,7 @@ export async function runExternalAgent(
       ungated: result.ungated,
       provenance: T.THIRD_PARTY,
     });
-    return { ...result, session, level };
+    return { ...result, session, level, read: { readPrivate: broker.state.readPrivate, readSecret: broker.state.readSecret } };
   } finally {
     await gate.close();
   }

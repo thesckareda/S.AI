@@ -1,7 +1,7 @@
 // Ways of asking a person. None of them lets an agent answer for the user.
 import { createInterface } from "node:readline/promises";
 import type { ApprovalAnswer, ApprovalRequest, Approver } from "../core/types.ts";
-import { canonical, clip } from "../core/util.ts";
+import { canonical } from "../core/util.ts";
 
 const reject = (req: ApprovalRequest, why?: string, by = "system"): ApprovalAnswer => ({ approve: false, payloadHash: req.payloadHash, correction: why, by });
 
@@ -10,10 +10,20 @@ export const rejectAll = (why: string): Approver => ({ ask: async (req) => rejec
 /** Control characters could repaint the terminal and hide what is being approved. */
 export const printable = (s: string): string => s.replace(/[\x00-\x08\x0b-\x1f\x7f-\x9f]|[\u202a-\u202e\u2066-\u2069]/g, "?");
 
+const WHOLE = /^(command|cmd|script|code|url|urls)$/i;
+const LIMIT = 100_000;
+
+/** Commands and addresses are never cut. Huge content shows both ends and says so. */
+function shownValue(key: string, value: string): string {
+  if (WHOLE.test(key) || value.length <= LIMIT) return value;
+  const hidden = value.length - LIMIT;
+  return `${value.slice(0, LIMIT / 2)}\n!!! ${hidden} CHARACTERS IN THE MIDDLE ARE NOT SHOWN !!!\n${value.slice(-LIMIT / 2)}`;
+}
+
 /** The exact payload, rendered by code. Model prose never appears here. */
 export function preview(req: ApprovalRequest): string {
   const shown = Object.entries(req.action.args)
-    .map(([k, v]) => `  ${k}: ${clip(typeof v === "string" ? v : canonical(v), 4000).replaceAll("\n", "\n    ")}`)
+    .map(([k, v]) => `  ${k}: ${shownValue(k, typeof v === "string" ? v : canonical(v)).replaceAll("\n", "\n    ")}`)
     .join("\n");
   return printable(`${req.action.summary}\n${shown}`);
 }

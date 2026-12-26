@@ -4,16 +4,17 @@ import type { ChildProcess } from "node:child_process";
 import { execFileSync } from "node:child_process";
 import { createInterface } from "node:readline";
 import { fileURLToPath } from "node:url";
+import { findProgram, system32 } from "../core/exe.ts";
 import type { Detected } from "./types.ts";
 
 export function start(command: string, args: string[], cwd: string, env: Record<string, string> = {}): ChildProcess {
-  return spawn(command, args, { cwd, env: { ...process.env, ...env }, stdio: ["pipe", "pipe", "pipe"], windowsHide: true, detached: process.platform !== "win32" });
+  return spawn(findProgram(command, cwd), args, { cwd, env: { ...process.env, ...env }, stdio: ["pipe", "pipe", "pipe"], windowsHide: true, detached: process.platform !== "win32" });
 }
 
 export function stop(child: ChildProcess): void {
   if (!child.pid || child.exitCode !== null) return;
   try {
-    if (process.platform === "win32") execFileSync("taskkill", ["/T", "/F", "/PID", String(child.pid)], { stdio: "ignore" });
+    if (process.platform === "win32") execFileSync(system32("taskkill.exe"), ["/T", "/F", "/PID", String(child.pid)], { stdio: "ignore" });
     else process.kill(-child.pid, "SIGTERM");
   } catch {}
 }
@@ -22,13 +23,13 @@ export function lines(child: ChildProcess, onLine: (line: string) => void): void
   createInterface({ input: child.stdout! }).on("line", onLine);
 }
 
-export function detect(command: string): Promise<Detected> {
+export function detect(command: string, workspace?: string): Promise<Detected> {
   return new Promise((resolve) => {
     let out = "";
     let child: ChildProcess;
     const done = (installed: boolean) => resolve({ installed, command, version: installed ? out.trim().split("\n")[0] : undefined });
     try {
-      child = spawn(command, ["--version"], { stdio: ["ignore", "pipe", "ignore"], windowsHide: true });
+      child = spawn(findProgram(command, workspace), ["--version"], { stdio: ["ignore", "pipe", "ignore"], windowsHide: true });
     } catch {
       return done(false);
     }

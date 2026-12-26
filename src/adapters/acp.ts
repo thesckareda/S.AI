@@ -12,8 +12,9 @@ const TOOL_FOR_KIND: Record<string, string> = {
 /** An ACP tool call as a tool name and arguments the classifier understands. */
 export function fromAcpToolCall(call: any): { tool: string; args: Record<string, unknown> } {
   const raw = call?.rawInput && typeof call.rawInput === "object" ? { ...call.rawInput } : {};
-  const location = call?.locations?.[0]?.path;
-  if (location && !raw.path && !raw.file_path && !raw.filePath) raw.path = location;
+  // Every place the call says it touches is judged, not just the first.
+  const locations = (call?.locations ?? []).map((l: any) => l?.path).filter(Boolean);
+  if (locations.length) raw.locations = locations;
   // A command is a command, whatever the agent labelled it.
   if (raw.command !== undefined || raw.cmd !== undefined) return { tool: "shell", args: raw };
   const tool = TOOL_FOR_KIND[call?.kind] ?? `acp_${String(call?.kind ?? "other")}`;
@@ -53,7 +54,8 @@ export async function runAcp(r: AdapterRun, o: AcpOptions): Promise<AdapterResul
   const pending = new Map<number, { resolve: (v: any) => void; reject: (e: Error) => void }>();
   const calls = new Map<string, any>();
   const ungated: string[] = [];
-  const finished = new Map<string, string>();
+  const finished: [id: string, what: string][] = [];
+  const checked = new Set<string>();
   let nextId = 1;
   let text = "";
   let stderr = "";
@@ -90,7 +92,7 @@ export async function runAcp(r: AdapterRun, o: AcpOptions): Promise<AdapterResul
     const known = { ...calls.get(asked.toolCallId), ...asked };
     const { tool, args } = fromAcpToolCall(known);
     // The guard already decided this very call; don't ask the user twice.
-    const answer = o.guard && r.gate.allowed(known.toolCallId) ? { decision: "allow" } : await r.gate.decide({ tool, args, callId: known.toolCallId });
+    const answer = o.guard && r.gate.allowed(known.toolCallId) ? { decision: "allow" } : await r.gate.decide({ tool, args, callId: known.toolCallId }, "acp");
     send({ id: msg.id, result: chooseOption(msg.params?.options ?? [], answer.decision === "allow") });
   };
 
@@ -102,13 +104,19 @@ export async function runAcp(r: AdapterRun, o: AcpOptions): Promise<AdapterResul
       return;
     }
     if (update.sessionUpdate !== "tool_call" && update.sessionUpdate !== "tool_call_update") return;
+    // A newly announced call may reuse an earlier id; it needs its own check.
+    if (update.sessionUpdate === "tool_call") {
+      calls.delete(update.toolCallId);
+      checked.delete(update.toolCallId);
+    }
     const merged = { ...calls.get(update.toolCallId), ...Object.fromEntries(Object.entries(update).filter(([, v]) => v != null)) };
     calls.set(update.toolCallId, merged);
     const mutating = !["read", "search", "think", "switch_mode"].includes(merged.kind);
-    if (merged.status !== "completed" || !mutating) return;
+    if (merged.status !== "completed" || !mutating || checked.has(update.toolCallId)) return;
+    checked.add(update.toolCallId);
     const what = `${merged.kind ?? "other"}: ${clip(String(merged.title ?? canonical(merged.rawInput ?? {})), 120)}`;
-    if (!o.guard) finished.set(update.toolCallId, what);
-    else if (!r.gate.allowed(update.toolCallId)) {
+    if (!o.guard) finished.push([update.toolCallId, what]);
+    else if (!r.gate.consume(update.toolCallId)) {
       report(what);
       stop(child);
     }
@@ -122,12 +130,14 @@ export async function runAcp(r: AdapterRun, o: AcpOptions): Promise<AdapterResul
   // Some agents number calls differently over ACP than in their hooks, so match
   // by id first and then count: each approval covers one finished change.
   const checkUngated = () => {
-    const approved = r.gate.approvedChanges();
-    let spare = approved.filter((id) => !finished.has(id)).length;
-    for (const [id, what] of finished) {
-      if (!r.gate.allowed(id) && spare-- <= 0) report(what);
-    }
-    finished.clear();
+    const spare = r.gate.approvedChanges();
+    const unmatched = finished.filter(([id]) => {
+      const at = spare.indexOf(id);
+      if (at >= 0) spare.splice(at, 1);
+      return at < 0 && !r.gate.consume(id);
+    });
+    for (const [, what] of unmatched.slice(spare.length)) report(what);
+    finished.length = 0;
   };
 
   lines(child, (line) => {

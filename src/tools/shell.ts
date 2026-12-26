@@ -11,7 +11,7 @@ export const shellTool: Tool = {
     `without one the host shell is ${process.platform === "win32" ? "cmd.exe" : "sh"} and each command needs the user's approval.`,
   schema: object({ command: { type: "string" }, timeout_seconds: { type: "integer" } }, ["command"]),
   describe(a, ctx) {
-    const kind = detectSandbox(ctx.config);
+    const kind = detectSandbox(ctx.config, ctx.workspace);
     const c = classifyCommand(String(a.command), kind !== "none");
     return {
       name: "shell.run",
@@ -21,10 +21,10 @@ export const shellTool: Tool = {
       flags: c.flags,
     };
   },
-  output: (_a, ctx) => (detectSandbox(ctx.config) === "none" ? T.UNTRUSTED : T.THIRD_PARTY),
+  output: (_a, ctx) => (detectSandbox(ctx.config, ctx.workspace) === "none" ? T.UNTRUSTED : T.THIRD_PARTY),
   async run(a, ctx) {
     const seconds = Math.min(Math.max(Number(a.timeout_seconds ?? 120), 1), 600);
-    const r = await runShell(String(a.command), ctx.workspace, detectSandbox(ctx.config), {
+    const r = await runShell(String(a.command), ctx.workspace, detectSandbox(ctx.config, ctx.workspace), {
       image: ctx.config.sandboxImage,
       timeoutMs: seconds * 1000,
       signal: ctx.signal,

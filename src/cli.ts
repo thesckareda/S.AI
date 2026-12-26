@@ -177,7 +177,7 @@ export async function main(argv: string[]): Promise<number> {
       out(`workspace  ${workspace}\nconfig     ${saiHome()} + ${projectConfigPath(workspace)}${h.loaded.trusted ? " (trusted)" : ""}`);
       let sandbox: string;
       try {
-        sandbox = detectSandbox(c);
+        sandbox = detectSandbox(c, workspace);
       } catch (e) {
         sandbox = (e as Error).message;
       }
@@ -192,7 +192,7 @@ export async function main(argv: string[]): Promise<number> {
       const names = [...new Set([...BUILTIN_ADAPTERS.map((a) => a.id), ...Object.keys(c.agents)])];
       const found = await Promise.all(names.map(async (n) => ({ n, ...resolveAdapter(h, n) })).map(async (p) => {
         const x = await p;
-        return { ...x, detected: await detect(x.spec.command ?? x.adapter.command) };
+        return { ...x, detected: await detect(x.spec.command ?? x.adapter.command, workspace) };
       }));
       for (const { n, adapter, spec, detected } of found) {
         const { level, why } = adapter.level(spec);

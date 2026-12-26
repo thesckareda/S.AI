@@ -20,6 +20,8 @@ export interface Detected {
 
 export interface AdapterRun {
   task: string;
+  /** The project's AGENTS.md and similar, for agents that aren't allowed to load them. */
+  notes?: string;
   workspace: string;
   config: Config;
   spec: AgentSpec;

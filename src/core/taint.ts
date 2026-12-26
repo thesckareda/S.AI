@@ -20,6 +20,8 @@ export class Taint {
   private untrusted: string[] = [];
   private trusted = "";
   private size = 0;
+  /** Text read from files and commands: not distrusted, but not your words either. */
+  private content = "";
 
   addUser(text: string): void {
     this.trusted += `\n${norm(text)}`;
@@ -30,6 +32,20 @@ export class Taint {
     this.untrusted.push(n);
     this.size += n.length;
     while (this.size > 4_000_000 && this.untrusted.length > 1) this.size -= this.untrusted.shift()!.length;
+  }
+
+  addContent(text: string): void {
+    this.content = `${this.content}\n${norm(text)}`.slice(-4_000_000);
+  }
+
+  /** A host, or the domain it sits under, that was picked up from something read. */
+  hostFromReading(host: string): boolean {
+    const labels = norm(host).split(".");
+    for (let i = 0; i + 1 < labels.length; i++) {
+      const domain = labels.slice(i).join(".");
+      if (this.content.includes(domain) || this.untrusted.some((u) => u.includes(domain))) return !this.trusted.includes(domain);
+    }
+    return false;
   }
 
   get seenUntrusted(): boolean {

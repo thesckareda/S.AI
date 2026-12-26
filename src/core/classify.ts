@@ -1,7 +1,10 @@
 // Turns a shell command or a foreign agent's tool call into an effect class.
 // Errs upward: anything not recognised is treated as irreversible.
+import { statSync } from "node:fs";
+import { basename, matchesGlob } from "node:path";
+import { checkUrl } from "./net.ts";
+import { inspectPath, PathError, survey } from "./paths.ts";
 import { E, type Action, type ActionFlags, type Effect } from "./types.ts";
-import { inspectPath, PathError } from "./paths.ts";
 import { canonical, clip } from "./util.ts";
 
 const DESTRUCTIVE: RegExp[] = [
@@ -59,6 +62,69 @@ const pick = (args: Record<string, unknown>, keys: string[]): string | undefined
   return undefined;
 };
 
+// Every argument that can name a file. An agent may read a different one from the
+// one we would pick, so all of them are judged and the worst answer counts.
+const PATH_KEY = /^(file_?path|path|paths|file|files|file_?name|notebook_?path|dir|dir_?path|directory|absolute_?path|dest(ination)?(_?path|_?file)?|target(_?path|_?file|_?dir)?|source(_?path)?|(new|old)_?(path|name)|from|to|locations)$/i;
+const CONTENT_SEARCH = ["grep", "grep_search", "search_file_content", "search_files"];
+const PATCH_TOOLS = ["patch", "apply_patch"];
+
+function patchTargets(text: string): string[] {
+  const marked = [...text.matchAll(/^\*\*\* (?:(?:Add|Update|Delete) File|Move to): *(.+?)\s*$/gm)].map((m) => m[1]!);
+  if (marked.length) return marked;
+  return [...text.matchAll(/^(?:\+\+\+|---) (?:[ab]\/)?([^\t\n]+?)\s*$/gm)].map((m) => m[1]!).filter((p) => p !== "/dev/null");
+}
+
+/** The files a call names. `unclear` means it changes files we can't list. */
+function targetsOf(tool: string, args: Record<string, unknown>): { paths: string[]; unclear: boolean } {
+  const paths: string[] = [];
+  const take = (v: unknown) => {
+    if (typeof v === "string" && v) paths.push(v);
+    else if (Array.isArray(v)) v.forEach(take);
+    else if (v && typeof v === "object") take((v as { path?: unknown }).path);
+  };
+  let unclear = false;
+  for (const [key, value] of Object.entries(args)) {
+    if (PATH_KEY.test(key)) take(value);
+    else if (PATCH_TOOLS.includes(tool) && /^(patch|patch_?text|diff|input)$/i.test(key) && typeof value === "string") {
+      const found = patchTargets(value);
+      if (found.length) paths.push(...found);
+      else unclear = true;
+    }
+  }
+  return { paths, unclear };
+}
+
+/** Would searching this folder show the contents of a credential file? */
+function searchesSecrets(folder: string, filters: string[]): boolean {
+  try {
+    if (!statSync(folder).isDirectory()) return false;
+  } catch {
+    return false;
+  }
+  const { secret, truncated } = survey(folder);
+  const only = filters.filter((f) => !f.startsWith("!"));
+  return truncated || secret.some((p) => !only.length || only.some((f) => matchesGlob(p, f) || matchesGlob(basename(p), f)));
+}
+
+function classifyFetch(args: Record<string, unknown>): { effect: Effect; flags: ActionFlags; summary: string } {
+  const text = [args.url, args.uri, args.urls, args.prompt].flat().filter((v) => typeof v === "string").join(" ");
+  const urls = text.match(/\b[a-z][a-z0-9+.-]*:\/\/[^\s"'<>)\]]+/gi) ?? [];
+  const hosts = new Set<string>();
+  let problem = urls.length ? "" : "no address found";
+  for (const url of urls) {
+    try {
+      hosts.add(checkUrl(url).hostname);
+    } catch (err) {
+      problem = (err as Error).message;
+    }
+  }
+  return {
+    effect: problem ? E.EXTERNAL_IRREVERSIBLE : E.PUBLIC_READ,
+    flags: { egress: true, host: hosts.size === 1 ? [...hosts][0] : undefined },
+    summary: `fetch ${clip(urls.join(" ") || canonical(args), 300)}${problem ? ` (${problem})` : ""}`,
+  };
+}
+
 /** Maps another agent's tool call onto S.AI's action model. */
 export function classifyForeignTool(agent: string, tool: string, args: Record<string, unknown>, workspace: string, readRoots: string[] = []): Action {
   const key = tool.toLowerCase();
@@ -75,34 +141,33 @@ export function classifyForeignTool(agent: string, tool: string, args: Record<st
     return base(c.effect, `run: ${clip(command, 300)}`, c.flags);
   }
   if (kind === "fetch") {
-    const url = pick(args, ["url", "urls", "prompt"]) ?? "";
-    let host: string | undefined;
-    try {
-      host = new URL(url).hostname;
-    } catch {}
-    return base(E.PUBLIC_READ, `fetch ${clip(url, 200)}`, { egress: true, host });
+    const f = classifyFetch(args);
+    return base(f.effect, f.summary, f.flags);
   }
   if (kind === "search") return base(E.PUBLIC_READ, `search ${clip(pick(args, ["query", "q"]) ?? "", 200)}`, { egress: true });
   if (kind === "read" || kind === "write") {
-    const target = pick(args, ["file_path", "filePath", "path", "notebook_path", "dir_path", "directory", "absolute_path"]);
+    const named = targetsOf(key, args);
     // A search tool's "pattern" is a regular expression, not a place to look.
     const pattern = pick(args, key === "glob" ? ["pattern", "glob", "include"] : ["glob", "include"]);
     try {
-      const info = inspectPath(workspace, target ?? ".", readRoots);
+      const infos = (named.paths.length ? named.paths : ["."]).map((t) => inspectPath(workspace, t, readRoots));
       // A glob like "../../**" reaches outside even when no path argument does.
       const escapes = pattern !== undefined && /(^|[\\/])\.\.([\\/]|$)|^([a-z]:|[\\/]|~)/i.test(pattern);
-      const outside = !info.inside || escapes;
+      const outside = escapes || infos.some((i) => !i.inside);
+      const where = infos.map((i) => i.path).join(", ");
       if (kind === "read") {
-        return base(E.PRIVATE_READ, `read ${info.path}`, {
-          selfModify: info.private,
+        const filters = [args.glob, args.include, args.file_glob].filter((f): f is string => typeof f === "string" && f !== "");
+        const contents = CONTENT_SEARCH.includes(key) && args.target !== "files";
+        return base(E.PRIVATE_READ, `read ${where}`, {
+          selfModify: infos.some((i) => i.private),
           outsideWorkspace: outside,
-          readsSecret: info.secret,
+          readsSecret: infos.some((i) => i.secret) || (contents && infos.some((i) => searchesSecrets(i.path, filters))),
         });
       }
-      const noTarget = target === undefined;
-      return base(noTarget ? E.EXTERNAL_IRREVERSIBLE : outside ? E.EXTERNAL_IRREVERSIBLE : E.LOCAL_WRITE,
-        noTarget ? `${tool} ${clip(canonical(args), 300)}` : `write ${info.path}`, {
-          selfModify: info.control || (noTarget && GUARD_TAMPER.test(canonical(args))),
+      const unclear = named.unclear || !named.paths.length;
+      return base(unclear || outside ? E.EXTERNAL_IRREVERSIBLE : E.LOCAL_WRITE,
+        unclear ? `${tool} ${clip(canonical(args), 300)}` : `write ${where}`, {
+          selfModify: (named.paths.length > 0 && infos.some((i) => i.control)) || (unclear && GUARD_TAMPER.test(canonical(args))),
           outsideWorkspace: outside,
         });
     } catch (err) {

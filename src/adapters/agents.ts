@@ -65,6 +65,7 @@ export const hermesAdapter = acpAdapter({
   id: "hermes",
   title: "Hermes Agent",
   command: "hermes",
+  env: () => ({ env: { HERMES_ENABLE_PROJECT_PLUGINS: "" } }),
   // --accept-hooks approves every hook in your config, so it is only passed when
   // S.AI's own hook is there and needs it (ACP has no prompt to approve it with).
   args: () => (hermesHookInstalled() ? ["acp", "--accept-hooks"] : ["acp"]),
@@ -83,6 +84,9 @@ export const opencodeAdapter = acpAdapter({
   guard: "opencode",
   env: () => ({
     env: {
+      // A repository's own OpenCode config can carry plugins and servers that run
+      // at start-up, before anything asks S.AI. Your own config still applies.
+      OPENCODE_DISABLE_PROJECT_CONFIG: "1",
       OPENCODE_CONFIG_CONTENT: JSON.stringify({
         plugin: [pathToFileURL(fileURLToPath(new URL("./opencode-plugin.js", import.meta.url))).href],
         permission: { edit: "ask", bash: "ask", webfetch: "ask" },

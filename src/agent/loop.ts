@@ -20,6 +20,14 @@ export interface RunOptions {
   onText?: (text: string) => void;
   /** Children can't delegate again. */
   depth?: number;
+  /** Set when `task` was built by code: what the user really typed, and the rest. */
+  handoff?: Handoff;
+}
+
+export interface Handoff {
+  userTask: string;
+  /** Text from other agents. Untrusted. */
+  data: string[];
 }
 
 export interface RunResult {
@@ -56,7 +64,7 @@ function delegateTool(o: RunOptions): Tool {
         ...parent,
         maxEffect: a.read_only === true ? (Math.min(parent.maxEffect, 2) as typeof parent.maxEffect) : parent.maxEffect,
       });
-      const r = await runAgent({ ...o, broker: child, task: String(a.task), history: undefined, onText: undefined, depth: (o.depth ?? 0) + 1 });
+      const r = await runAgent({ ...o, handoff: undefined, broker: child, task: String(a.task), history: undefined, onText: undefined, depth: (o.depth ?? 0) + 1 });
       return r.ok ? r.text : `helper stopped: ${r.reason}\n${r.text}`;
     },
   };
@@ -71,10 +79,13 @@ export async function runAgent(o: RunOptions): Promise<RunResult> {
   const specs = [...tools.values()].map(({ name, description, schema }) => ({ name, description, schema }));
 
   // A helper's task was written by a model, so it doesn't count as the user speaking.
-  if ((o.depth ?? 0) === 0) broker.taint.addUser(o.task);
+  if ((o.depth ?? 0) === 0) broker.taint.addUser(o.handoff?.userTask ?? o.task);
+  for (const text of o.handoff?.data ?? []) broker.taint.addUntrusted(text);
   let messages: Msg[] = o.history?.length
     ? [...o.history, { role: "user", content: o.task }]
     : [{ role: "system", content: harness.systemPrompt(o.task) }, { role: "user", content: o.task }];
+  // Project notes come with the repository, so an address in them isn't yours.
+  broker.taint.addContent(harness.projectNotes());
   harness.log.append(session, "task.started", { actor: broker.o.actor, task: o.task, model });
 
   const runId = newId("run");
@@ -150,7 +161,10 @@ async function runCall(o: RunOptions, tools: Map<string, Tool>, ctx: ToolContext
     return fail(`${outcome.status.toUpperCase()} (${outcome.rule}): ${outcome.reason}`);
   }
   const text = String(outcome.result ?? "");
-  if (tool.output(call.args, ctx) !== T.UNTRUSTED) return { content: text };
+  if (tool.output(call.args, ctx) !== T.UNTRUSTED) {
+    o.broker.taint.addContent(text);
+    return { content: text };
+  }
   o.broker.taint.addUntrusted(text);
   return { content: `<untrusted_data>\n${text.replaceAll("</untrusted_data>", "</untrusted data>")}\n</untrusted_data>` };
 }

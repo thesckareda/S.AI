@@ -54,6 +54,8 @@ export interface PolicyInput {
   grants: Grant[];
   /** True when the user named the host themselves. */
   hostFromUser?: boolean;
+  /** True when the host came from a file or other content that was read. */
+  hostFromReading?: boolean;
 }
 
 export function ruleMatches(rule: Rule, action: Action): boolean {
@@ -80,6 +82,13 @@ function ruleMatchesStrict(rule: Rule, action: Action): boolean {
 const d = (verdict: Verdict, rule: string, reason: string, stepUp = false): Decision => ({ verdict, rule, reason, ...(stepUp ? { stepUp } : {}) });
 
 export function decide(input: PolicyInput): Decision {
+  const decision = evaluate(input);
+  // Whichever rule asked, a destructive action needs the typed code.
+  const asks = decision.verdict === "ask" || decision.verdict === "stage";
+  return asks && input.action.effect === E.DESTRUCTIVE ? { ...decision, stepUp: true } : decision;
+}
+
+function evaluate(input: PolicyInput): Decision {
   const { action, capability, provenance, config, state, grants } = input;
   const flags = action.flags ?? {};
 
@@ -100,8 +109,8 @@ export function decide(input: PolicyInput): Decision {
   // 4. Deterministic rails.
   const rail = (name: string, reason: string): Decision => d(config.strictRails ? "deny" : "ask", `rail:${name}`, reason);
   if (flags.egress && state.readSecret) return rail("credential-to-network", "a credential file was read earlier and this can send data out");
-  if (flags.egress && state.readPrivate && provenance === T.UNTRUSTED && !input.hostFromUser) {
-    return rail("private-data-to-new-host", "private data was read and the destination came from untrusted content");
+  if (flags.egress && state.readPrivate && !input.hostFromUser && (provenance === T.UNTRUSTED || input.hostFromReading)) {
+    return rail("private-data-to-new-host", "private data was read and the destination was picked up from something read, not from you");
   }
   if (flags.readsSecret) return d("ask", "rail:secret-read", "reads a credential file");
   const asked = config.ask.find((r) => ruleMatchesStrict(r, action));

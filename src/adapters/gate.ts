@@ -24,8 +24,12 @@ export interface Gate {
   url: string;
   token: string;
   env: Record<string, string>;
-  decide(req: GateRequest): Promise<GateAnswer>;
+  /** `via` says which channel asks: an agent's hook or its permission request. */
+  decide(req: GateRequest, via?: "hook" | "acp"): Promise<GateAnswer>;
+  /** Whether an approval for this call is still unused. */
   allowed(callId: string): boolean;
+  /** Use up one approval, when the call has run. */
+  consume(callId: string): boolean;
   /** Whether a guard plugin inside the agent has reported that it is running. */
   loaded(name: string): boolean;
   /** Ids of approved calls that could change something. */
@@ -44,18 +48,22 @@ export interface GateOptions {
 
 export async function startGate(o: GateOptions): Promise<Gate> {
   const token = randomBytes(32).toString("hex");
-  const answers = new Map<string, Promise<GateAnswer>>();
-  const allowed = new Set<string>();
-  const changes = new Set<string>();
+  // A call seen on one channel and waiting for its twin on the other.
+  const answers = new Map<string, { via: string; answer: Promise<GateAnswer> }>();
+  const approvals = new Map<string, number>();
+  const changes: string[] = [];
   const loaded = new Set<string>();
   let asked = 0;
 
-  const decide = (req: GateRequest): Promise<GateAnswer> => {
+  const decide = (req: GateRequest, via: "hook" | "acp" = "hook"): Promise<GateAnswer> => {
     const callId = req.callId || newId("call");
     const key = `${callId}:${req.tool}:${JSON.stringify(req.args)}`;
-    let answer = answers.get(key);
-    if (answer) return answer;
-    answer = (async (): Promise<GateAnswer> => {
+    const twin = answers.get(key);
+    if (twin && twin.via !== via) {
+      answers.delete(key);
+      return twin.answer;
+    }
+    const answer = (async (): Promise<GateAnswer> => {
       try {
         const describe = () => classifyForeignTool(o.agent, req.tool, req.args ?? {}, o.workspace, o.readRoots);
         const outcome = await o.broker.authorize(
@@ -64,14 +72,14 @@ export async function startGate(o: GateOptions): Promise<Gate> {
           o.signal,
         );
         if (outcome.status !== "released") return { decision: "deny", reason: `S.AI ${outcome.status} this (${outcome.rule}): ${outcome.reason}` };
-        allowed.add(callId);
-        if (describe().effect >= E.LOCAL_WRITE) changes.add(callId);
+        approvals.set(callId, (approvals.get(callId) ?? 0) + 1);
+        if (describe().effect >= E.LOCAL_WRITE) changes.push(callId);
         return { decision: "allow", reason: outcome.reason };
       } catch (err) {
         return { decision: "deny", reason: `S.AI could not check this: ${(err as Error).message}` };
       }
     })();
-    answers.set(key, answer);
+    answers.set(key, { via, answer });
     asked++;
     return answer;
   };
@@ -113,7 +121,12 @@ export async function startGate(o: GateOptions): Promise<Gate> {
     token,
     env: { SAI_GATE_URL: url, SAI_GATE_TOKEN: token },
     decide,
-    allowed: (callId) => allowed.has(callId),
+    allowed: (callId) => (approvals.get(callId) ?? 0) > 0,
+    consume(callId) {
+      const left = approvals.get(callId) ?? 0;
+      if (left > 0) approvals.set(callId, left - 1);
+      return left > 0;
+    },
     loaded: (name) => loaded.has(name),
     approvedChanges: () => [...changes],
     get count() {

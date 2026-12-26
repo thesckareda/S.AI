@@ -4,12 +4,12 @@ import { mcpForClaude } from "./mcp-config.ts";
 import { bridgeCommand, lines, start, stop } from "./process.ts";
 import type { Adapter, AdapterResult, AdapterRun } from "./types.ts";
 
-export function claudeSettings(): Record<string, unknown> {
+export function claudeSettings(gateUrl?: string): Record<string, unknown> {
   return {
     // Flag settings outrank the project's, so a repository can't switch hooks off.
     disableAllHooks: false,
     hooks: {
-      PreToolUse: [{ matcher: "*", hooks: [{ type: "command", command: bridgeCommand("claude"), timeout: 900, onFailure: "block" }] }],
+      PreToolUse: [{ matcher: "*", hooks: [{ type: "command", command: `${bridgeCommand("claude")}${gateUrl ? ` ${gateUrl}` : ""}`, timeout: 900, onFailure: "block" }] }],
     },
   };
 }
@@ -60,13 +60,16 @@ export const claudeAdapter: Adapter = {
     const args = [
       "-p", "--output-format", "stream-json", "--verbose",
       "--permission-mode", "default",
-      "--settings", JSON.stringify(claudeSettings()),
+      // A repository's own settings could blank the gate's address or run code at
+      // start-up, so only yours are loaded. Its notes go in with the task instead.
+      "--setting-sources", "user",
+      "--settings", JSON.stringify(claudeSettings(r.gate.url)),
       "--max-budget-usd", String(r.broker.o.capability.maxCostUsd),
       ...(Object.keys(r.config.mcpServers).length ? ["--mcp-config", mcpForClaude(r.config.mcpServers)] : []),
       ...(r.spec.args ?? []),
     ];
     const child = start(r.spec.command ?? "claude", args, r.workspace, { ...r.spec.env, ...r.gate.env, SAI_GATE_TIMEOUT_MS: "890000" });
-    const watch = watchStream(r.gate.allowed);
+    const watch = watchStream(r.gate.consume);
     let stderr = "";
     child.stderr!.on("data", (c) => (stderr = (stderr + c).slice(-2000)));
     child.stdin!.on("error", () => {});
@@ -75,7 +78,7 @@ export const claudeAdapter: Adapter = {
       // A tool that ran without being checked means the guard isn't working: stop.
       if (watch.ungated.length) stop(child);
     });
-    child.stdin!.end(r.task);
+    child.stdin!.end(r.notes ? `Project notes:\n${r.notes}\n\nTask:\n${r.task}` : r.task);
     const abort = () => stop(child);
     r.signal?.addEventListener("abort", abort, { once: true });
     const code = await new Promise<number | string>((resolve) => {
