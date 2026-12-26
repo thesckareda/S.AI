@@ -2,18 +2,51 @@
   "name": "sai-harness",
   "version": "0.1.0",
   "description": "S.AI: one harness that runs any agent and any model. The AI proposes, ordinary code decides.",
+  "keywords": [
+    "ai",
+    "agent",
+    "agent-harness",
+    "llm",
+    "claude",
+    "deepseek",
+    "opencode",
+    "hermes",
+    "claude-code",
+    "codex",
+    "mcp",
+    "acp",
+    "guardrails",
+    "human-in-the-loop",
+    "sandbox"
+  ],
+  "homepage": "https://github.com/thesckareda/S.AI#readme",
+  "bugs": "https://github.com/thesckareda/S.AI/issues",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/thesckareda/S.AI.git"
+  },
+  "license": "MIT",
+  "author": "thesckareda",
   "type": "module",
   "private": true,
   "bin": {
     "sai": "./bin/sai.js"
   },
+  "files": [
+    "bin",
+    "dist",
+    "examples"
+  ],
   "engines": {
-    "node": ">=24"
+    "node": ">=24.2.0"
   },
   "scripts": {
+    "build": "node scripts/build.mjs",
+    "prepare": "node scripts/build.mjs",
     "test": "node --test --test-concurrency=1 \"test/**/*.test.ts\"",
     "typecheck": "tsc -p tsconfig.json",
-    "check": "npm run typecheck && npm test"
+    "check": "npm run typecheck && npm test",
+    "verify": "node scripts/verify/run.mjs"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.25.0",

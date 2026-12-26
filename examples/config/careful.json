@@ -1,0 +1,9 @@
+{
+  "budget": { "maxCostUsd": 1, "maxActions": 30 },
+  "policy": {
+    "autoEffect": 2,
+    "strictRails": true,
+    "deny": [{ "action": "shell.run", "where": "git push" }],
+    "ask": [{ "action": "web.*" }]
+  }
+}

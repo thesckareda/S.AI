@@ -2,6 +2,8 @@
 
 **S.AI** is an AI "operating layer". It lets an AI do real work for you — write code, handle email, plan an event, run reports — **without** letting it do dangerous things on its own.
 
+> **This page describes the full design. Not all of it is built yet** — see [what is built](#what-is-built-and-what-is-still-a-design) at the end.
+
 > Think of it as a **very careful assistant with a manager and a security guard**. The assistant (the AI model) suggests what to do. The manager and guard (normal, strict code) decide whether it is allowed.
 
 The full diagrams are in `sai-architecture.puml` (15 diagrams). This page explains the idea. What is built today, and how to use it, is in the [README](../README.md).
@@ -141,9 +143,14 @@ It can **never** change its own safety rules, permissions, or approval requireme
 |---|---|
 | `sai-architecture.puml` | The UML source (15 diagrams) |
 | `sai-architecture-diagrams.pdf` | All diagrams, one per page |
+| `diagrams/` | Each diagram as an image |
 | `architecture-overview.md` | This page |
 
-**Diagram list:** 01 context · 02 layers · 03 components · 04 effect plane · 05 data model · 06 task lifecycle · 07 permission decision · 08 stage→approve→commit · 09 injection defense · 10 proactive flow · 11 plugins · 12 memory · 13 multi-agent · 14 self-improvement · 15 deployment
+**Diagrams:** [01 System context](diagrams/01-system-context.svg) · [02 Layers](diagrams/02-layered-architecture.svg) · [03 Components](diagrams/03-component-architecture.svg) · [04 Effect plane](diagrams/04-effect-plane-internals.svg) · [05 Data model](diagrams/05-domain-model.svg) · [06 Task lifecycle](diagrams/06-task-lifecycle.svg) · [07 Permission decision](diagrams/07-policy-decision-point.svg) · [08 Stage, approve, commit](diagrams/08-stage-approve-commit.svg) · [09 Injection defense](diagrams/09-prompt-injection-defense.svg) · [10 Proactive flow](diagrams/10-proactive-flow.svg) · [11 Plugins](diagrams/11-plugin-architecture.svg) · [12 Memory](diagrams/12-memory-architecture.svg) · [13 Multi-agent](diagrams/13-multi-agent-delegation.svg) · [14 Self-improvement](diagrams/14-gated-self-improvement.svg) · [15 Deployment](diagrams/15-deployment.svg)
+
+### The permission decision
+
+![Permission decision](diagrams/07-policy-decision-point.svg)
 
 **To re-render:** `java -jar plantuml.jar -tpdf sai-architecture.puml`, or `-tsvg` for separate images (needs Java; add `-Playout=smetana` if Graphviz is not installed). Keep the file name unchanged, because diagrams 02–15 load their shared style from diagram 01.
 

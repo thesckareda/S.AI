@@ -51,7 +51,9 @@ export function detect(command: string, workspace?: string): Promise<Detected> {
 
 /** The command line another tool runs to reach the gate. Quoted for bash, cmd and shlex alike. */
 export function bridgeCommand(dialect: string): string {
-  const bridge = fileURLToPath(new URL("./hook-bridge.ts", import.meta.url)).replaceAll("\\", "/");
+  // .ts in a clone, .js in an installed copy.
+  const file = `./hook-bridge.${import.meta.url.endsWith(".ts") ? "ts" : "js"}`;
+  const bridge = fileURLToPath(new URL(file, import.meta.url)).replaceAll("\\", "/");
   const node = process.execPath.replaceAll("\\", "/");
   return `"${node}" "${bridge}" ${dialect}`;
 }

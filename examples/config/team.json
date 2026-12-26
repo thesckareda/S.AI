@@ -1,0 +1,7 @@
+{
+  "model": "claude",
+  "roles": { "verifier": "deepseek" },
+  "agents": { "my-agent": { "kind": "acp", "command": "my-agent", "args": ["acp"] } },
+  "mcpServers": { "github": { "command": "my-github-mcp", "effects": { "list_issues": 1 } } },
+  "triggers": [{ "name": "weekly", "everyMinutes": 10080, "suggest": "Write the status report?", "task": "Write this week's status report from the git log." }]
+}

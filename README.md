@@ -1,20 +1,58 @@
+<div align="center">
+
 # S.AI
 
-One harness that runs any agent and any model, with one set of safety rules.
+**One harness for any agent and any model, with one set of safety rules.**
 
-**The AI proposes. Ordinary code decides.** Every action, whether it comes from S.AI's own loop or from another agent, goes through the same checkpoint: allow, ask you, or deny. Everything is written to a log that can't be edited without it showing.
+*The AI proposes. Ordinary code decides.*
 
-## Start
+[![CI](https://github.com/thesckareda/S.AI/actions/workflows/ci.yml/badge.svg)](https://github.com/thesckareda/S.AI/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+![Node 24.2+](https://img.shields.io/badge/node-%E2%89%A524.2-brightgreen)
 
-Needs Node 24 or newer.
+[Quick start](#quick-start) · [Agents](#agents) · [Safety](#safety) · [Customise](#customise) · [Design](docs/architecture-overview.md)
+
+</div>
+
+---
+
+Claude Code, OpenCode, Hermes, Codex and Gemini CLI each have their own permission system, their own settings and their own idea of what is safe. S.AI puts **one gate** in front of all of them, and in front of its own agent loop running on Claude, DeepSeek or any OpenAI-compatible model.
+
+```mermaid
+flowchart LR
+    M["Models<br/>Claude · DeepSeek · OpenAI-compatible"] -- proposes --> G{"S.AI gate<br/>plain code, no AI"}
+    A["Agents<br/>Claude Code · OpenCode · Hermes · Codex · Gemini"] -- proposes --> G
+    G -- allow --> W["files · shell · web · MCP"]
+    G -- ask --> U(["you"])
+    U -- "approve the exact content" --> W
+    G -- deny --> X["blocked"]
+    G --> L[("hash-chained log")]
+```
+
+- **Any brain.** Swap models or agents per task, or make them work as a team: one does the work, another checks it.
+- **One rulebook.** Allow, ask or deny, decided the same way for every agent.
+- **Fails closed.** If the check can't run, the action doesn't either.
+- **Everything is yours to change.** Models, agents, tools, rules, skills, hooks and plugins.
+
+> **Status: early (0.1).** Tests cover the rules and the adapters, and Claude Code and OpenCode are checked with the real programs using a scripted model. It has not yet been run against real paid models, and it has not had a professional security audit. Read [the limits](#limits) before relying on it.
+
+## Quick start
+
+Needs [Node](https://nodejs.org) 24.2 or newer.
 
 ```sh
-npm install
-npm link          # puts `sai` on your PATH (or use: node bin/sai.js)
+npm install -g github:thesckareda/S.AI
 sai doctor        # what is installed, which models are ready, how safe each agent is
 ```
 
-Give it at least one model:
+Or from a clone:
+
+```sh
+git clone https://github.com/thesckareda/S.AI.git && cd S.AI
+npm install && npm link
+```
+
+Give it a model, then a task:
 
 | Model | Set up |
 |---|---|
@@ -32,33 +70,38 @@ sai run "review this repo" --agent claude
 sai chat
 ```
 
-Claude notes: requests go out with Anthropic's server-side fallback switched on (if a safety check declines a request, another Claude model may answer it). Claude Opus 5.6 needs 30-day data retention on your account.
+Claude requests go out with Anthropic's server-side fallback switched on (if a safety check declines a request, another Claude model may answer it). Claude Opus 5.6 needs 30-day data retention on your account.
 
-## Agents it can drive
+## Agents
 
-| Agent | Level | How it is held | Checked against the real program |
+| Agent | Level | How it is held | Checked with the real program |
 |---|---|---|---|
-| Claude Code | enforced | `PreToolUse` hook, set to block if it fails; your settings only | yes, 2.1.358, including "S.AI unreachable", `bypassPermissions` and a hostile project folder |
-| OpenCode | enforced | plugin hook; the task is sent only after the plugin reports in; your settings only | yes, 1.19.5, including MCP tools and a hostile project folder |
-| Hermes | enforced after `sai adapters install hermes`, else cooperative | `pre_tool_call` shell hook with `fail_closed` | tool dispatch and hook yes (0.23.6); a whole chat session no |
-| Gemini CLI | cooperative | `BeforeTool` hook plus ACP prompts; Gemini runs the tool if a hook can't start | no (needs a Gemini key) |
+| Claude Code | **enforced** | `PreToolUse` hook, set to block if it fails; your settings only | yes, 2.1.358 |
+| OpenCode | **enforced** | plugin hook; the task is sent only after the plugin reports in; your settings only | yes, 1.19.5 |
+| Hermes | **enforced** after `sai adapters install hermes`, else cooperative | `pre_tool_call` shell hook with `fail_closed` | hook and tool dispatch (0.23.6); not a whole session |
+| Gemini CLI | cooperative | `BeforeTool` hook plus ACP prompts; Gemini runs the tool if a hook can't start | no |
 | Codex | observe | started in Codex's read-only sandbox | no |
-| OpenClaw | cooperative | ACP prompts | no (not installed here) |
-| Any ACP agent | cooperative | ACP prompts | with a stand-in agent |
+| OpenClaw | cooperative | ACP prompts | no |
+| Any [ACP](https://agentclientprotocol.com) agent | cooperative | ACP prompts | with a stand-in agent |
 
 - **enforced**: every tool call passes S.AI first, and a broken check blocks.
 - **cooperative**: the agent asks when it decides to. It is limited to work inside the project unless you pass `--trust-agent`.
 - **observe**: the agent may look, not change.
 
-"Checked" means the real program ran with a scripted stand-in model on this machine, so no model credits were used. **No agent has yet been run against its real model through S.AI.**
+Check the two verified ones on your own machine. It uses a scripted model, so it costs nothing:
 
-Add your own ACP agent with config only:
+```sh
+npm run verify -- claude
+npm run verify -- opencode
+```
+
+Add any other ACP agent with config alone:
 
 ```json
 { "agents": { "my-agent": { "kind": "acp", "command": "my-agent", "args": ["acp"] } } }
 ```
 
-## What needs your approval
+## Safety
 
 | Effect | Example | Default |
 |---|---|---|
@@ -70,15 +113,17 @@ Add your own ACP agent with config only:
 
 On top of that:
 
-- S.AI's and other agents' settings can't be changed by an agent. Ever.
+- S.AI's and other agents' settings can't be changed by an agent. No rule or grant lifts this.
 - If an action's details came from a web page, email or tool output, it asks, even if a rule would have allowed it.
-- After private files have been read, a web address that you didn't name, and that came from something read, asks first. With another agent, whose reading S.AI can't see, that means any address you didn't name.
-- Programs are looked up on your `PATH`, never in the project folder, so a repository can't slip in its own `docker` or `claude`.
-- Claude Code and OpenCode are started without the project's own settings, so a repository can't switch the checks off or run code at start-up. Claude Code still gets the project notes (`AGENTS.md`, `CLAUDE.md`).
+- After private files have been read, a web address you didn't name, picked up from something read, asks first. With another agent, whose reading S.AI can't see, that means any address you didn't name.
 - Approval is tied to the exact content. If anything changes, it is asked again.
 - With no terminal to ask on, the answer is no.
+- Programs are looked up on your `PATH`, never in the project folder, so a repository can't slip in its own `docker` or `claude`.
+- Claude Code and OpenCode are started without the project's own settings. Claude Code still gets the project notes (`AGENTS.md`, `CLAUDE.md`).
 
-**Sandbox:** shell commands run inside Docker (with `node:24-alpine` pulled) or WSL2 with bubblewrap. Without either, every shell command asks and runs directly on your machine.
+**Sandbox:** shell commands run inside Docker (with `node:24-alpine` pulled) or WSL2 / Linux with bubblewrap. Without either, every shell command asks and then runs directly on your machine.
+
+Found a way round it? Please report it privately: see [SECURITY.md](SECURITY.md).
 
 ## Commands
 
@@ -97,9 +142,9 @@ sai grant add shell.run --where "npm test" --days 7
 sai learn                  improvements it proposes; you approve, and can roll back
 ```
 
-`sai --help` has all options.
+`sai --help` lists every option.
 
-## Customising
+## Customise
 
 Settings stack: built-in defaults → yours (`~/.sai/config.json`) → project (`.sai/config.json`) → profile → command flags.
 
@@ -122,26 +167,29 @@ A project file arrives with the repository, so it can **tighten** safety rules b
 }
 ```
 
-A plugin is a module listed under `plugins`, exporting `default (api) => {…}`, that can add tools, model providers, adapters and pre-tool checks.
+A plugin is a module that exports `register(api)` and can add tools, model providers, agent adapters and pre-tool checks. See [the examples](examples/).
 
-## Limits worth knowing
+## Limits
 
 - Tracking where information came from is a text match. Rewritten or encoded text can slip past it, so treat it as an extra net, not a wall.
 - Claude Code's hook does not cover files you `@`-mention, or commands a skill injects.
 - Gemini, Codex, OpenClaw and other ACP agents may still load settings from the project folder. Only run them on projects you trust.
 - For another agent's web fetch, S.AI checks the address as written, not where the name resolves to.
-- In `sai acp`, destructive actions are refused, because an editor's dialog can't ask you to type the code.
-- Inside the sandbox `.git` is read-only, so commit outside it.
 - An agent's own shell commands can see the token S.AI's hooks use. It can only ask for decisions, never approve.
-- In MCP mode there is no way to ask you, so anything that would need approval is refused.
+- Inside the sandbox `.git` is read-only, so commit outside it.
+- In MCP mode there is no way to ask you, and in `sai acp` there is no way to type the code, so those actions are refused.
 - OpenCode 2.x is untested. If its plugin format differs, S.AI refuses to send the task.
 - Self-improvement stops at "you approve it". Automatic replay, shadow and canary testing are not built.
 - The multi-tenant cloud design (Kubernetes, Temporal, NATS) is a design only.
 
-## Develop
+## Contributing
 
 ```sh
 npm run check     # type check and tests; no network or model credits needed
 ```
 
-Design: [`docs/architecture-overview.md`](docs/architecture-overview.md) and `docs/sai-architecture.puml`.
+Start with [CONTRIBUTING.md](CONTRIBUTING.md). Real-model reports, Linux and macOS experience, and new agent adapters are especially welcome.
+
+## License
+
+[MIT](LICENSE). The other products named here belong to their owners; S.AI is not affiliated with or endorsed by them.

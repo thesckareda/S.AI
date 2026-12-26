@@ -1,0 +1,5 @@
+{
+  "model": "deepseek",
+  "fallback": ["deepseek-pro"],
+  "budget": { "maxCostUsd": 0.5 }
+}

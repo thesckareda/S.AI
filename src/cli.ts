@@ -43,6 +43,7 @@ const HELP = `sai - one harness for any agent and any model
   sai learn [draft SESSION | approve ID | reject ID | rollback ID]
   sai adapters install hermes
   sai init | sai trust
+  sai --version
 
 Options: --workspace DIR  --profile NAME  --max-cost USD  --max-effect 0-6
          --sandbox auto|docker|bwrap|none  --trust-agent (cooperative agents)
@@ -69,10 +70,15 @@ export async function main(argv: string[]): Promise<number> {
       "max-grant-effect": { type: "string" }, actor: { type: "string" }, verifier: { type: "string" },
       member: { type: "string", multiple: true }, judge: { type: "string" }, kind: { type: "string" },
       help: { type: "boolean", short: "h" },
+      version: { type: "boolean", short: "v" },
     },
   });
   const [command, ...rest] = positionals;
   const out = (s: string) => process.stdout.write(`${s}\n`);
+  if (v.version) {
+    out(JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8")).version);
+    return 0;
+  }
   if (!command || v.help) {
     out(HELP);
     return 0;
